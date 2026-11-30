@@ -25,8 +25,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.wattnext.data.AddressRepository
 import com.example.wattnext.data.FakeData
 import com.example.wattnext.data.ReminderSettings
+import com.example.wattnext.data.ScheduleRepository
+import com.example.wattnext.network.YasnoApi
 import com.example.wattnext.screens.AddressScreen
 import com.example.wattnext.screens.MainScreen
 import com.example.wattnext.screens.SettingsScreen
@@ -52,6 +55,11 @@ fun App() {
     // Налаштування нагадувань; теж зберігаються в App, щоб не губилися при переходах між екранами
     var reminderSettings by remember { mutableStateOf(ReminderSettings()) }
 
+    // Один клієнт API (усередині — один HTTP-клієнт) на весь застосунок; обидва репозиторії працюють через нього
+    val yasnoApi = remember { YasnoApi() }
+    val scheduleRepository = remember { ScheduleRepository(yasnoApi) }
+    val addressRepository = remember { AddressRepository(yasnoApi) }
+
     MaterialTheme {
         Column(
             modifier = Modifier
@@ -67,8 +75,9 @@ fun App() {
                 contentAlignment = Alignment.Center,
             ) {
                 when (currentScreen) {
-                    Screen.MAIN -> MainScreen(address = address)
+                    Screen.MAIN -> MainScreen(address = address, repository = scheduleRepository)
                     Screen.ADDRESS -> AddressScreen(
+                        repository = addressRepository,
                         onSave = { newAddress ->
                             address = newAddress
                             currentScreen = Screen.MAIN

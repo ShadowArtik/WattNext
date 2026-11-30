@@ -17,10 +17,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -28,20 +34,42 @@ import androidx.compose.ui.unit.dp
 import com.example.wattnext.data.DaySchedule
 import com.example.wattnext.data.FakeData
 import com.example.wattnext.data.OutageSlot
+import com.example.wattnext.data.QueueSchedule
+import com.example.wattnext.data.ScheduleRepository
+import com.example.wattnext.data.UserAddress
 import com.example.wattnext.ui.DayTimeline
 import com.example.wattnext.ui.formatMinutes
 import com.example.wattnext.ui.slotColor
 import com.example.wattnext.ui.slotLabel
+import kotlin.coroutines.cancellation.CancellationException
+
+// Три можливі стани завантаження графіка
+private sealed interface ScheduleState {
+    data object Loading : ScheduleState                              // запит виконується
+    data class Error(val message: String) : ScheduleState            // запит завершився помилкою
+    data class Success(val schedule: QueueSchedule) : ScheduleState  // графік отримано
+}
 
 // Головний екран: адреса, поточний стан, графік на сьогодні й завтра, кнопки позначок
 @Composable
-fun MainScreen(address: String) {
-    val today = FakeData.today
-    val tomorrow = FakeData.tomorrow
+fun MainScreen(address: UserAddress, repository: ScheduleRepository) {
+    var state by remember { mutableStateOf<ScheduleState>(ScheduleState.Loading) }
 
-    // Відрізок, у який потрапляє поточний час
-    val now = FakeData.nowMinute
-    val currentSlot = today.slots.firstOrNull { now >= it.start && now < it.end }
+    // Лічильник для кнопки «Спробувати ще раз»: його зміна перезапускає завантаження
+    var reloadKey by remember { mutableStateOf(0) }
+
+    // Завантаження у фоні (корутина). Запускається при відкритті екрана,
+    // а також щоразу, коли змінюється адреса або reloadKey
+    LaunchedEffect(address, reloadKey) {
+        state = ScheduleState.Loading
+        state = try {
+            ScheduleState.Success(repository.loadSchedule(address))
+        } catch (e: CancellationException) {
+            throw e  // завантаження скасовано (наприклад, екран закрили) — це не помилка
+        } catch (e: Exception) {
+            ScheduleState.Error(e.message ?: e.toString())
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -50,14 +78,13 @@ fun MainScreen(address: String) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("WattNext", style = MaterialTheme.typography.headlineSmall)
-        Text(address, style = MaterialTheme.typography.bodyMedium)
+        Text(address.label, style = MaterialTheme.typography.bodyMedium)
 
-        if (currentSlot != null) {
-            StatusCard(currentSlot)
+        when (val current = state) {
+            ScheduleState.Loading -> LoadingBlock()
+            is ScheduleState.Error -> ErrorBlock(current.message, onRetry = { reloadKey++ })
+            is ScheduleState.Success -> ScheduleBlock(current.schedule)
         }
-
-        DayCard(title = "Сьогодні", day = today)
-        DayCard(title = "Завтра", day = tomorrow)
 
         // Кнопки позначок; надсилання на сервер з'явиться на етапі 7
         Row(
@@ -72,6 +99,51 @@ fun MainScreen(address: String) {
             }
         }
     }
+}
+
+// Індикатор завантаження
+@Composable
+private fun LoadingBlock() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(12.dp))
+        Text("Завантаження графіка…")
+    }
+}
+
+// Повідомлення про помилку та кнопка повтору
+@Composable
+private fun ErrorBlock(message: String, onRetry: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Не вдалося завантажити графік", fontWeight = FontWeight.Bold)
+            Text("Перевірте підключення до інтернету.")
+            Text(message, style = MaterialTheme.typography.bodySmall)
+            Button(onClick = onRetry) {
+                Text("Спробувати ще раз")
+            }
+        }
+    }
+}
+
+// Отриманий графік: стан «зараз» і картки двох днів
+@Composable
+private fun ScheduleBlock(schedule: QueueSchedule) {
+    // Відрізок, у який потрапляє поточний час (поки тестовий час; справжній — етап 4)
+    val now = FakeData.nowMinute
+    val currentSlot = schedule.today.slots.firstOrNull { now >= it.start && now < it.end }
+
+    if (currentSlot != null) {
+        StatusCard(currentSlot)
+    }
+    DayCard(title = "Сьогодні", day = schedule.today)
+    DayCard(title = "Завтра", day = schedule.tomorrow)
 }
 
 // Велика картка «Зараз»: колір і текст залежать від поточного відрізка

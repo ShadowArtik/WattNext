@@ -16,6 +16,30 @@ data class DaySchedule(
     val slots: List<OutageSlot>,
 )
 
+// Графік черги на сьогодні й завтра
+data class QueueSchedule(
+    val today: DaySchedule,
+    val tomorrow: DaySchedule,
+)
+
+// Оператор системи розподілу (DSO). regionId і dsoId — номери, за якими його знає API YASNO
+enum class Operator(val title: String, val place: String, val regionId: Int, val dsoId: Int) {
+    KYIV("ДТЕК Київські електромережі", "Київ", 25, 902),
+    DNIPRO_DTEK("ДТЕК Дніпровські електромережі", "Дніпропетровська обл.", 3, 301),
+    DNIPRO_CEK("ЦЕК", "Дніпропетровська обл.", 3, 303),
+}
+
+// Адреса користувача: оператор, черга та необов'язкові подробиці (вулиця, будинок)
+data class UserAddress(
+    val operator: Operator,
+    val queue: String,
+    val details: String? = null,
+) {
+    // Підпис для головного екрана, наприклад "Київ · вул. Хрещатик, 12 · черга 20.1"
+    val label: String
+        get() = listOfNotNull(operator.place, details, "черга $queue").joinToString(" · ")
+}
+
 // Налаштування нагадувань: чи увімкнені та за скільки хвилин до відключення попереджати
 data class ReminderSettings(
     val enabled: Boolean = false,
