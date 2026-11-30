@@ -1,49 +1,130 @@
 package com.example.wattnext
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContentPadding
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import org.jetbrains.compose.resources.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.wattnext.data.FakeData
+import com.example.wattnext.data.ReminderSettings
+import com.example.wattnext.screens.AddressScreen
+import com.example.wattnext.screens.MainScreen
+import com.example.wattnext.screens.SettingsScreen
+import com.example.wattnext.screens.StatsScreen
 
-import wattnext.shared.generated.resources.Res
-import wattnext.shared.generated.resources.compose_multiplatform
+// Чотири екрани застосунку та їхні підписи на кнопках
+enum class Screen(val title: String) {
+    MAIN("Головна"),
+    ADDRESS("Адреса"),
+    STATS("Статистика"),
+    SETTINGS("Налаштування"),
+}
 
 @Composable
 @Preview
 fun App() {
+    // Який екран зараз відкритий
+    var currentScreen by remember { mutableStateOf(Screen.MAIN) }
+
+    // Збережена адреса користувача; живе тут, щоб її бачили і головний екран, і екран адреси
+    var address by remember { mutableStateOf(FakeData.address) }
+
+    // Налаштування нагадувань; теж зберігаються в App, щоб не губилися при переходах між екранами
+    var reminderSettings by remember { mutableStateOf(ReminderSettings()) }
+
     MaterialTheme {
-        var showContent by remember { mutableStateOf(false) }
         Column(
             modifier = Modifier
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .safeContentPadding()
-                .fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .fillMaxSize()
+                .safeContentPadding(),
         ) {
-            Button(onClick = { showContent = !showContent }) {
-                Text("Click me!")
+            // Область екрана займає весь вільний простір над кнопками
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                when (currentScreen) {
+                    Screen.MAIN -> MainScreen(address = address)
+                    Screen.ADDRESS -> AddressScreen(
+                        onSave = { newAddress ->
+                            address = newAddress
+                            currentScreen = Screen.MAIN
+                        },
+                    )
+                    Screen.STATS -> StatsScreen()
+                    Screen.SETTINGS -> SettingsScreen(
+                        settings = reminderSettings,
+                        onSettingsChange = { reminderSettings = it },
+                    )
+                }
             }
-            AnimatedVisibility(showContent) {
-                val greeting = remember { Greeting().greet() }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Image(painterResource(Res.drawable.compose_multiplatform), null)
-                    Text("Compose: $greeting")
+
+            HorizontalDivider()
+
+            // Нижня панель навігації: по одній кнопці на кожен екран
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Screen.entries.forEach { screen ->
+                    ScreenButton(
+                        text = screen.title,
+                        active = screen == currentScreen,
+                        modifier = Modifier.weight(1f),
+                        onClick = { currentScreen = screen },
+                    )
                 }
             }
         }
     }
+}
+
+// Кнопка навігації: активна — заповнена, інші — з рамкою
+@Composable
+private fun ScreenButton(
+    text: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val padding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+    if (active) {
+        Button(onClick = onClick, modifier = modifier, contentPadding = padding) {
+            ButtonLabel(text)
+        }
+    } else {
+        OutlinedButton(onClick = onClick, modifier = modifier, contentPadding = padding) {
+            ButtonLabel(text)
+        }
+    }
+}
+
+@Composable
+private fun ButtonLabel(text: String) {
+    Text(text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
