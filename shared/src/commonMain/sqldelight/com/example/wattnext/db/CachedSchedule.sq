@@ -1,0 +1,37 @@
+-- Збережений (кешований) графік останньої завантаженої черги.
+-- Потрібен, щоб без інтернету показати графік, отриманий раніше.
+
+-- Дні графіка: 0 — сьогодні, 1 — завтра
+CREATE TABLE cachedDay (
+    dayIndex INTEGER NOT NULL PRIMARY KEY,
+    operatorName TEXT NOT NULL,   -- для якого оператора збережено
+    queue TEXT NOT NULL,          -- для якої черги збережено
+    date TEXT NOT NULL            -- дата дня, наприклад "30.11.2026"
+);
+
+-- Відрізки доби; dayIndex показує, до якого дня з cachedDay належить відрізок
+CREATE TABLE cachedSlot (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    dayIndex INTEGER NOT NULL,
+    startMinute INTEGER NOT NULL,
+    endMinute INTEGER NOT NULL,
+    type TEXT NOT NULL            -- назва значення enum SlotType: "ON", "OFF", "MAYBE"
+);
+
+selectDays:
+SELECT * FROM cachedDay ORDER BY dayIndex;
+
+selectSlots:
+SELECT * FROM cachedSlot WHERE dayIndex = ? ORDER BY startMinute;
+
+insertDay:
+INSERT INTO cachedDay(dayIndex, operatorName, queue, date) VALUES (?, ?, ?, ?);
+
+insertSlot:
+INSERT INTO cachedSlot(dayIndex, startMinute, endMinute, type) VALUES (?, ?, ?, ?);
+
+clearDays:
+DELETE FROM cachedDay;
+
+clearSlots:
+DELETE FROM cachedSlot;

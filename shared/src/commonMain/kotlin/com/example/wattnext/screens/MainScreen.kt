@@ -139,6 +139,20 @@ private fun ScheduleBlock(schedule: QueueSchedule) {
     val now = FakeData.nowMinute
     val currentSlot = schedule.today.slots.firstOrNull { now >= it.start && now < it.end }
 
+    // Мережа недоступна — попереджаємо, що графік збережений раніше і може бути застарілим
+    if (schedule.fromCache) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        ) {
+            Text(
+                text = "Немає зв'язку з сервером. Показано збережений графік — перевірте дати.",
+                modifier = Modifier.padding(12.dp),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+
     if (currentSlot != null) {
         StatusCard(currentSlot)
     }

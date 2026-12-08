@@ -6,9 +6,14 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.sqldelight)
 }
 
 kotlin {
+    // expect/actual для класів (DatabaseDriverFactory) у Kotlin поки має статус Beta; прапорець прибирає попередження
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
     jvm()
     android {
         namespace = "com.example.wattnext.shared"
@@ -33,6 +38,13 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
+
+            // Драйвер SQLite для Android (працює через вбудований у систему SQLite)
+            implementation(libs.sqldelight.androidDriver)
+        }
+        jvmMain.dependencies {
+            // Драйвер SQLite для ПК (JDBC; база зберігається у звичайному файлі)
+            implementation(libs.sqldelight.sqliteDriver)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
@@ -63,4 +75,13 @@ kotlin {
 
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
+}
+
+// Локальна база даних: SQLDelight згенерує клас WattNextDatabase з файлів .sq
+sqldelight {
+    databases {
+        create("WattNextDatabase") {
+            packageName.set("com.example.wattnext.db")
+        }
+    }
 }

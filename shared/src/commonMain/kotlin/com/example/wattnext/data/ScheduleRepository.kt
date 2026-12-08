@@ -4,14 +4,31 @@ import com.example.wattnext.network.DayDto
 import com.example.wattnext.network.GroupScheduleDto
 import com.example.wattnext.network.SlotDto
 import com.example.wattnext.network.YasnoApi
+import kotlin.coroutines.cancellation.CancellationException
 
 // Репозиторій — єдине місце, звідки екрани беруть графіки.
-// Екран не знає, звідки дані: зараз з мережі, на етапі 3 додамо локальну базу.
+// Екран не знає, звідки дані: з мережі чи з локальної бази (кешу).
 class ScheduleRepository(
-    private val api: YasnoApi = YasnoApi(),
+    private val api: YasnoApi,
+    private val cache: ScheduleCache,
 ) {
-    // Графік черги користувача на сьогодні й завтра
+    // Графік черги користувача на сьогодні й завтра.
+    // Спершу пробуємо мережу і зберігаємо свіжий графік у кеш;
+    // якщо мережа недоступна — віддаємо збережений графік з позначкою fromCache
     suspend fun loadSchedule(address: UserAddress): QueueSchedule {
+        return try {
+            val fresh = loadFromNetwork(address)
+            cache.save(address, fresh)
+            fresh
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val cached = cache.load(address) ?: throw e  // кешу немає — повідомляємо про помилку, як раніше
+            cached.copy(fromCache = true)
+        }
+    }
+
+    private suspend fun loadFromNetwork(address: UserAddress): QueueSchedule {
         val all = api.loadSchedules(address.operator.regionId, address.operator.dsoId)
         val group = all[address.queue] ?: error("Черга ${address.queue} не знайдена у відповіді сервера")
         return group.toQueueSchedule()

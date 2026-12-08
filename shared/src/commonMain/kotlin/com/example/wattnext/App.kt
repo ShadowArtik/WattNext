@@ -22,12 +22,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.wattnext.data.AddressRepository
+import com.example.wattnext.data.AddressStorage
+import com.example.wattnext.data.DatabaseDriverFactory
 import com.example.wattnext.data.FakeData
+import com.example.wattnext.data.createDatabase
 import com.example.wattnext.data.ReminderSettings
+import com.example.wattnext.data.ScheduleCache
 import com.example.wattnext.data.ScheduleRepository
 import com.example.wattnext.network.YasnoApi
 import com.example.wattnext.screens.AddressScreen
@@ -43,21 +46,27 @@ enum class Screen(val title: String) {
     SETTINGS("Налаштування"),
 }
 
+// driverFactory передає платформа (Android або ПК): лише вона вміє створити драйвер бази
 @Composable
-@Preview
-fun App() {
+fun App(driverFactory: DatabaseDriverFactory) {
     // Який екран зараз відкритий
     var currentScreen by remember { mutableStateOf(Screen.MAIN) }
 
-    // Збережена адреса користувача; живе тут, щоб її бачили і головний екран, і екран адреси
-    var address by remember { mutableStateOf(FakeData.address) }
+    // Локальна база відкривається один раз; через неї працюють сховище адреси й кеш графіка
+    val database = remember { createDatabase(driverFactory) }
+    val addressStorage = remember { AddressStorage(database) }
+    val scheduleCache = remember { ScheduleCache(database) }
+
+    // Адреса користувача: при запуску читаємо з бази; якщо там порожньо (перший запуск) — адреса за замовчуванням.
+    // Живе тут, щоб її бачили і головний екран, і екран адреси
+    var address by remember { mutableStateOf(addressStorage.load() ?: FakeData.address) }
 
     // Налаштування нагадувань; теж зберігаються в App, щоб не губилися при переходах між екранами
     var reminderSettings by remember { mutableStateOf(ReminderSettings()) }
 
     // Один клієнт API (усередині — один HTTP-клієнт) на весь застосунок; обидва репозиторії працюють через нього
     val yasnoApi = remember { YasnoApi() }
-    val scheduleRepository = remember { ScheduleRepository(yasnoApi) }
+    val scheduleRepository = remember { ScheduleRepository(yasnoApi, scheduleCache) }
     val addressRepository = remember { AddressRepository(yasnoApi) }
 
     MaterialTheme {
@@ -80,6 +89,7 @@ fun App() {
                         repository = addressRepository,
                         onSave = { newAddress ->
                             address = newAddress
+                            addressStorage.save(newAddress)  // запам'ятовуємо в базі до наступного запуску
                             currentScreen = Screen.MAIN
                         },
                     )

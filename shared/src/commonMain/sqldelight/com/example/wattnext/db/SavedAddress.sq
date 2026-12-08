@@ -1,0 +1,16 @@
+-- Збережена адреса користувача.
+-- Адреса в застосунку одна, тому рядок завжди один: з id = 1.
+CREATE TABLE savedAddress (
+    id INTEGER NOT NULL PRIMARY KEY,
+    operatorName TEXT NOT NULL,   -- назва значення enum Operator, наприклад "KYIV"
+    queue TEXT NOT NULL,      -- черга, наприклад "20.1"
+    details TEXT              -- вулиця й будинок; може бути NULL (ручний вибір черги)
+);
+
+-- Прочитати збережену адресу (якщо її ще немає — результату не буде)
+selectAddress:
+SELECT * FROM savedAddress WHERE id = 1;
+
+-- Зберегти адресу: якщо рядок з id = 1 уже є, він замінюється новим
+saveAddress:
+INSERT OR REPLACE INTO savedAddress(id, operatorName, queue, details) VALUES (1, ?, ?, ?);

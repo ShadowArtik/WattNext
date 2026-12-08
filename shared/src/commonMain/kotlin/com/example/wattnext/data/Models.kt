@@ -16,10 +16,11 @@ data class DaySchedule(
     val slots: List<OutageSlot>,
 )
 
-// Графік черги на сьогодні й завтра
+// Графік черги на сьогодні й завтра; fromCache = true — графік узято з локальної бази, бо мережа недоступна
 data class QueueSchedule(
     val today: DaySchedule,
     val tomorrow: DaySchedule,
+    val fromCache: Boolean = false,
 )
 
 // Оператор системи розподілу (DSO). regionId і dsoId — номери, за якими його знає API YASNO
