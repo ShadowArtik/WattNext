@@ -16,6 +16,11 @@ data class DaySchedule(
     val slots: List<OutageSlot>,
 )
 
+// Скільки хвилин за графіком немає світла. Рахуємо лише точні відключення (OFF);
+// «можливі» (MAYBE) не враховуємо — світло тоді може й бути
+fun DaySchedule.minutesOff(): Int =
+    slots.filter { it.type == SlotType.OFF }.sumOf { it.end - it.start }
+
 // Графік черги на сьогодні й завтра; fromCache = true — графік узято з локальної бази, бо мережа недоступна
 data class QueueSchedule(
     val today: DaySchedule,
@@ -47,8 +52,9 @@ data class ReminderSettings(
     val minutesBefore: Int = 30,
 )
 
-// Статистика одного дня: підпис дня та скільки годин не було світла
+// Статистика одного дня: підпис дня та скільки годин не було світла;
+// hoursOff = null — даних за цей день немає (застосунок тоді не відкривали)
 data class DayStat(
     val label: String,
-    val hoursOff: Double,
+    val hoursOff: Double?,
 )

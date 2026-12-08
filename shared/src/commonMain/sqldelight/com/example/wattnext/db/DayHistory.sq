@@ -1,0 +1,17 @@
+-- Історія для статистики: скільки хвилин без світла було за графіком у кожен день.
+-- Окремо для кожної черги, щоб після зміни адреси статистика не змішувалась.
+CREATE TABLE dayHistory (
+    operatorName TEXT NOT NULL,
+    queue TEXT NOT NULL,
+    date TEXT NOT NULL,           -- дата дня, наприклад "08.12.2026"
+    minutesOff INTEGER NOT NULL,  -- хвилин без світла за графіком
+    PRIMARY KEY (operatorName, queue, date)
+);
+
+-- Записати день; якщо для цієї черги й дати запис уже є — замінити (графік могли оновити)
+saveHistoryDay:
+INSERT OR REPLACE INTO dayHistory(operatorName, queue, date, minutesOff) VALUES (?, ?, ?, ?);
+
+-- Записи черги за переданий список дат
+selectHistory:
+SELECT * FROM dayHistory WHERE operatorName = ? AND queue = ? AND date IN ?;

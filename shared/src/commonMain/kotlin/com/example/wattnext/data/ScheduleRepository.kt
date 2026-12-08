@@ -11,14 +11,16 @@ import kotlin.coroutines.cancellation.CancellationException
 class ScheduleRepository(
     private val api: YasnoApi,
     private val cache: ScheduleCache,
+    private val history: HistoryStorage,
 ) {
     // Графік черги користувача на сьогодні й завтра.
-    // Спершу пробуємо мережу і зберігаємо свіжий графік у кеш;
+    // Спершу пробуємо мережу: свіжий графік зберігаємо в кеш і записуємо в історію для статистики;
     // якщо мережа недоступна — віддаємо збережений графік з позначкою fromCache
     suspend fun loadSchedule(address: UserAddress): QueueSchedule {
         return try {
             val fresh = loadFromNetwork(address)
             cache.save(address, fresh)
+            history.record(address, fresh)
             fresh
         } catch (e: CancellationException) {
             throw e

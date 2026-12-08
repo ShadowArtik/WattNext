@@ -32,15 +32,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.wattnext.data.DaySchedule
-import com.example.wattnext.data.FakeData
 import com.example.wattnext.data.OutageSlot
 import com.example.wattnext.data.QueueSchedule
 import com.example.wattnext.data.ScheduleRepository
 import com.example.wattnext.data.UserAddress
+import com.example.wattnext.data.dateText
+import com.example.wattnext.data.kyivNow
+import com.example.wattnext.data.minuteOfDay
 import com.example.wattnext.ui.DayTimeline
 import com.example.wattnext.ui.formatMinutes
 import com.example.wattnext.ui.slotColor
 import com.example.wattnext.ui.slotLabel
+import kotlinx.coroutines.delay
 import kotlin.coroutines.cancellation.CancellationException
 
 // Три можливі стани завантаження графіка
@@ -135,9 +138,24 @@ private fun ErrorBlock(message: String, onRetry: () -> Unit) {
 // Отриманий графік: стан «зараз» і картки двох днів
 @Composable
 private fun ScheduleBlock(schedule: QueueSchedule) {
-    // Відрізок, у який потрапляє поточний час (поки тестовий час; справжній — етап 4)
-    val now = FakeData.nowMinute
-    val currentSlot = schedule.today.slots.firstOrNull { now >= it.start && now < it.end }
+    // Поточний київський час; оновлюється кожні 30 секунд, поки графік на екрані
+    var now by remember { mutableStateOf(kyivNow()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            now = kyivNow()
+        }
+    }
+
+    // «Зараз» показуємо, лише якщо «сьогодні» в графіку — справді сьогоднішня дата
+    // (у збереженому графіку «сьогодні» може виявитися вчорашнім днем)
+    val minute = now.minuteOfDay()
+    val isActualToday = schedule.today.date == now.dateText()
+    val currentSlot = if (isActualToday) {
+        schedule.today.slots.firstOrNull { minute >= it.start && minute < it.end }
+    } else {
+        null
+    }
 
     // Мережа недоступна — попереджаємо, що графік збережений раніше і може бути застарілим
     if (schedule.fromCache) {
@@ -154,7 +172,7 @@ private fun ScheduleBlock(schedule: QueueSchedule) {
     }
 
     if (currentSlot != null) {
-        StatusCard(currentSlot)
+        StatusCard(currentSlot, minute)
     }
     DayCard(title = "Сьогодні", day = schedule.today)
     DayCard(title = "Завтра", day = schedule.tomorrow)
@@ -162,14 +180,14 @@ private fun ScheduleBlock(schedule: QueueSchedule) {
 
 // Велика картка «Зараз»: колір і текст залежать від поточного відрізка
 @Composable
-private fun StatusCard(slot: OutageSlot) {
+private fun StatusCard(slot: OutageSlot, minute: Int) {
     val color = slotColor(slot.type)
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f)),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("Зараз", color = color)
+            Text("Зараз · ${formatMinutes(minute)}", color = color)
             Text(
                 text = "${slotLabel(slot.type).replaceFirstChar { it.uppercase() }} до ${formatMinutes(slot.end)}",
                 color = color,

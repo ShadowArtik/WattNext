@@ -16,23 +16,30 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.wattnext.data.DayStat
-import com.example.wattnext.data.FakeData
+import com.example.wattnext.data.HistoryStorage
 import com.example.wattnext.data.SlotType
+import com.example.wattnext.data.UserAddress
+import com.example.wattnext.data.kyivNow
 import com.example.wattnext.ui.slotColor
 import kotlin.math.roundToInt
 
-// Екран статистики: підсумкові картки та діаграма годин без світла за тиждень
+// Екран статистики: підсумкові картки та діаграма годин без світла за тиждень (з історії в базі)
 @Composable
-fun StatsScreen() {
-    val week = FakeData.week
-    val today = week.last()
-    val total = week.sumOf { it.hoursOff }
-    val average = total / week.size
+fun StatsScreen(address: UserAddress, history: HistoryStorage) {
+    // Читаємо базу один раз при відкритті екрана (і заново, якщо змінилася адреса)
+    val week = remember(address) { history.lastWeek(address, kyivNow().date) }
+
+    // Дні, за які є дані; підсумки рахуємо лише по них
+    val known = week.mapNotNull { it.hoursOff }
+    val today = week.last().hoursOff
+    val total = known.sum()
+    val average = if (known.isEmpty()) null else total / known.size
 
     Column(
         modifier = Modifier
@@ -41,19 +48,25 @@ fun StatsScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Статистика", style = MaterialTheme.typography.titleLarge)
+        Text("Черга ${address.queue} · за графіком відключень", style = MaterialTheme.typography.bodyMedium)
 
-        // Три картки з підсумками в один ряд
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StatCard("Сьогодні без світла", "${formatHours(today.hoursOff)} год", Modifier.weight(1f))
-            StatCard("За тиждень", "${formatHours(total)} год", Modifier.weight(1f))
-            StatCard("У середньому", "${formatHours(average)} год/день", Modifier.weight(1f))
+        if (known.isEmpty()) {
+            Text("Ще немає даних. Статистика збирається щодня, коли застосунок отримує графік з інтернету.")
+        } else {
+            // Три картки з підсумками в один ряд
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatCard("Сьогодні без світла", hoursText(today), Modifier.weight(1f))
+                StatCard("За ${known.size} дн.", hoursText(total), Modifier.weight(1f))
+                StatCard("У середньому", "${hoursText(average)}/день", Modifier.weight(1f))
+            }
+
+            Text("Години без світла за останні 7 днів", style = MaterialTheme.typography.titleSmall)
+            WeekChart(week)
+            Text("«—» — немає даних: того дня застосунок не отримував графік.", style = MaterialTheme.typography.bodySmall)
         }
-
-        Text("Години без світла за останні 7 днів", style = MaterialTheme.typography.titleSmall)
-        WeekChart(week)
     }
 }
 
@@ -83,11 +96,13 @@ private fun WeekChart(week: List<DayStat>) {
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(formatHours(day.hoursOff), style = MaterialTheme.typography.labelSmall)
+                // Немає даних — стовпчика немає (висота 0), над ним «—»
+                val hours = day.hoursOff ?: 0.0
+                Text(day.hoursOff?.let { formatHours(it) } ?: "—", style = MaterialTheme.typography.labelSmall)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(maxBarHeight * (day.hoursOff / 24).toFloat())
+                        .height(maxBarHeight * (hours / 24).toFloat())
                         .background(
                             color = slotColor(SlotType.OFF),
                             shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
@@ -98,6 +113,10 @@ private fun WeekChart(week: List<DayStat>) {
         }
     }
 }
+
+// Значення для картки: "13 год" або "—", якщо даних немає
+private fun hoursText(hours: Double?): String =
+    if (hours == null) "—" else "${formatHours(hours)} год"
 
 // Години без зайвих нулів: 17.0 -> "17", 10.5 -> "10.5", 11.714 -> "11.7"
 private fun formatHours(hours: Double): String {

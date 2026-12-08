@@ -28,6 +28,7 @@ import com.example.wattnext.data.AddressRepository
 import com.example.wattnext.data.AddressStorage
 import com.example.wattnext.data.DatabaseDriverFactory
 import com.example.wattnext.data.FakeData
+import com.example.wattnext.data.HistoryStorage
 import com.example.wattnext.data.createDatabase
 import com.example.wattnext.data.ReminderSettings
 import com.example.wattnext.data.ScheduleCache
@@ -56,6 +57,7 @@ fun App(driverFactory: DatabaseDriverFactory) {
     val database = remember { createDatabase(driverFactory) }
     val addressStorage = remember { AddressStorage(database) }
     val scheduleCache = remember { ScheduleCache(database) }
+    val historyStorage = remember { HistoryStorage(database) }
 
     // Адреса користувача: при запуску читаємо з бази; якщо там порожньо (перший запуск) — адреса за замовчуванням.
     // Живе тут, щоб її бачили і головний екран, і екран адреси
@@ -66,7 +68,7 @@ fun App(driverFactory: DatabaseDriverFactory) {
 
     // Один клієнт API (усередині — один HTTP-клієнт) на весь застосунок; обидва репозиторії працюють через нього
     val yasnoApi = remember { YasnoApi() }
-    val scheduleRepository = remember { ScheduleRepository(yasnoApi, scheduleCache) }
+    val scheduleRepository = remember { ScheduleRepository(yasnoApi, scheduleCache, historyStorage) }
     val addressRepository = remember { AddressRepository(yasnoApi) }
 
     MaterialTheme {
@@ -93,7 +95,7 @@ fun App(driverFactory: DatabaseDriverFactory) {
                             currentScreen = Screen.MAIN
                         },
                     )
-                    Screen.STATS -> StatsScreen()
+                    Screen.STATS -> StatsScreen(address = address, history = historyStorage)
                     Screen.SETTINGS -> SettingsScreen(
                         settings = reminderSettings,
                         onSettingsChange = { reminderSettings = it },

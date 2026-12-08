@@ -1,0 +1,10 @@
+-- Міграція бази з версії 2 на версію 3: додаємо таблицю історії для статистики.
+-- Виконується лише на пристроях, де база вже існує; нова база створюється одразу повністю з файлів .sq.
+
+CREATE TABLE dayHistory (
+    operatorName TEXT NOT NULL,
+    queue TEXT NOT NULL,
+    date TEXT NOT NULL,
+    minutesOff INTEGER NOT NULL,
+    PRIMARY KEY (operatorName, queue, date)
+);
