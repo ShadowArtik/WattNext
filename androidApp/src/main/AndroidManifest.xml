@@ -4,6 +4,15 @@
     <!-- Дозвіл на доступ до інтернету (завантаження графіків з YASNO) -->
     <uses-permission android:name="android.permission.INTERNET"/>
 
+    <!-- Показ сповіщень (з Android 13 користувач підтверджує його у вікні-запиті) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+
+    <!-- Точні будильники для нагадувань, щоб сповіщення приходило вчасно.
+         Android 12: SCHEDULE_EXACT_ALARM (видається автоматично);
+         Android 13+: USE_EXACT_ALARM (теж автоматично; у Google Play дозволене лише будильникам і календарям) -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+
     <application
             android:allowBackup="true"
             android:icon="@mipmap/ic_launcher"
@@ -20,6 +29,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <!-- Приймач сигналів будильника: показує сповіщення-нагадування.
+             exported="false" — викликати його може лише сама система за нашим будильником, не інші застосунки -->
+        <receiver
+                android:name="com.example.wattnext.reminders.ReminderReceiver"
+                android:exported="false"/>
     </application>
 
 </manifest>

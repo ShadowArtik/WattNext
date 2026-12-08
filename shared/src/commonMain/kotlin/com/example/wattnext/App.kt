@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,10 +31,13 @@ import com.example.wattnext.data.DatabaseDriverFactory
 import com.example.wattnext.data.FakeData
 import com.example.wattnext.data.HistoryStorage
 import com.example.wattnext.data.createDatabase
-import com.example.wattnext.data.ReminderSettings
+import com.example.wattnext.data.QueueSchedule
 import com.example.wattnext.data.ScheduleCache
 import com.example.wattnext.data.ScheduleRepository
+import com.example.wattnext.data.SettingsStorage
+import com.example.wattnext.data.planReminders
 import com.example.wattnext.network.YasnoApi
+import com.example.wattnext.reminders.ReminderScheduler
 import com.example.wattnext.screens.AddressScreen
 import com.example.wattnext.screens.MainScreen
 import com.example.wattnext.screens.SettingsScreen
@@ -47,9 +51,14 @@ enum class Screen(val title: String) {
     SETTINGS("Налаштування"),
 }
 
-// driverFactory передає платформа (Android або ПК): лише вона вміє створити драйвер бази
+// driverFactory, settingsStorage і reminderScheduler передає платформа (Android або ПК): лише вона вміє
+// створити драйвер бази, знає, де зберігати налаштування, і як ставити нагадування
 @Composable
-fun App(driverFactory: DatabaseDriverFactory) {
+fun App(
+    driverFactory: DatabaseDriverFactory,
+    settingsStorage: SettingsStorage,
+    reminderScheduler: ReminderScheduler,
+) {
     // Який екран зараз відкритий
     var currentScreen by remember { mutableStateOf(Screen.MAIN) }
 
@@ -63,8 +72,18 @@ fun App(driverFactory: DatabaseDriverFactory) {
     // Живе тут, щоб її бачили і головний екран, і екран адреси
     var address by remember { mutableStateOf(addressStorage.load() ?: FakeData.address) }
 
-    // Налаштування нагадувань; теж зберігаються в App, щоб не губилися при переходах між екранами
-    var reminderSettings by remember { mutableStateOf(ReminderSettings()) }
+    // Налаштування нагадувань: при запуску читаємо зі сховища налаштувань.
+    // Живуть тут, щоб не губилися при переходах між екранами
+    var reminderSettings by remember { mutableStateOf(settingsStorage.loadReminders()) }
+
+    // Останній отриманий графік (з мережі або з кешу); null — ще не завантажено
+    var lastSchedule by remember { mutableStateOf<QueueSchedule?>(null) }
+
+    // Перепланувати нагадування щоразу, коли отримано графік або змінилися налаштування
+    LaunchedEffect(lastSchedule, reminderSettings) {
+        val schedule = lastSchedule ?: return@LaunchedEffect
+        reminderScheduler.replaceAll(planReminders(schedule, reminderSettings))
+    }
 
     // Один клієнт API (усередині — один HTTP-клієнт) на весь застосунок; обидва репозиторії працюють через нього
     val yasnoApi = remember { YasnoApi() }
@@ -86,7 +105,11 @@ fun App(driverFactory: DatabaseDriverFactory) {
                 contentAlignment = Alignment.Center,
             ) {
                 when (currentScreen) {
-                    Screen.MAIN -> MainScreen(address = address, repository = scheduleRepository)
+                    Screen.MAIN -> MainScreen(
+                        address = address,
+                        repository = scheduleRepository,
+                        onScheduleLoaded = { lastSchedule = it },
+                    )
                     Screen.ADDRESS -> AddressScreen(
                         repository = addressRepository,
                         onSave = { newAddress ->
@@ -98,7 +121,10 @@ fun App(driverFactory: DatabaseDriverFactory) {
                     Screen.STATS -> StatsScreen(address = address, history = historyStorage)
                     Screen.SETTINGS -> SettingsScreen(
                         settings = reminderSettings,
-                        onSettingsChange = { reminderSettings = it },
+                        onSettingsChange = { newSettings ->
+                            reminderSettings = newSettings
+                            settingsStorage.saveReminders(newSettings)  // запам'ятовуємо до наступного запуску
+                        },
                     )
                 }
             }

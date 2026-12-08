@@ -41,6 +41,9 @@ kotlin {
 
             // Драйвер SQLite для Android (працює через вбудований у систему SQLite)
             implementation(libs.sqldelight.androidDriver)
+
+            // WorkManager: фонове завдання, яке періодично оновлює графік і перепланує нагадування
+            implementation(libs.androidx.work.runtime)
         }
         jvmMain.dependencies {
             // Драйвер SQLite для ПК (JDBC; база зберігається у звичайному файлі)

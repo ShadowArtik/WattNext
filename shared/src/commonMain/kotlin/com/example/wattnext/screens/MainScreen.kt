@@ -53,9 +53,14 @@ private sealed interface ScheduleState {
     data class Success(val schedule: QueueSchedule) : ScheduleState  // графік отримано
 }
 
-// Головний екран: адреса, поточний стан, графік на сьогодні й завтра, кнопки позначок
+// Головний екран: адреса, поточний стан, графік на сьогодні й завтра, кнопки позначок.
+// onScheduleLoaded — повідомити App, що графік отримано (з нього плануються нагадування)
 @Composable
-fun MainScreen(address: UserAddress, repository: ScheduleRepository) {
+fun MainScreen(
+    address: UserAddress,
+    repository: ScheduleRepository,
+    onScheduleLoaded: (QueueSchedule) -> Unit = {},
+) {
     var state by remember { mutableStateOf<ScheduleState>(ScheduleState.Loading) }
 
     // Лічильник для кнопки «Спробувати ще раз»: його зміна перезапускає завантаження
@@ -66,7 +71,9 @@ fun MainScreen(address: UserAddress, repository: ScheduleRepository) {
     LaunchedEffect(address, reloadKey) {
         state = ScheduleState.Loading
         state = try {
-            ScheduleState.Success(repository.loadSchedule(address))
+            val schedule = repository.loadSchedule(address)
+            onScheduleLoaded(schedule)
+            ScheduleState.Success(schedule)
         } catch (e: CancellationException) {
             throw e  // завантаження скасовано (наприклад, екран закрили) — це не помилка
         } catch (e: Exception) {
