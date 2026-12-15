@@ -1,0 +1,22 @@
+# База даних PostgreSQL для сервера WattNext (позначки «Є / Немає світла»).
+# Запуск:   docker compose up -d     (у папці проєкту)
+# Зупинка:  docker compose down      (дані при цьому зберігаються в томі wattnext-data)
+#
+# Логін і пароль тут навчальні: база доступна лише з цього комп'ютера (localhost:5432)
+
+services:
+  postgres:
+    image: postgres:18                 # офіційний образ PostgreSQL 18
+    container_name: wattnext-postgres
+    environment:
+      POSTGRES_DB: wattnext            # назва бази, яку створить контейнер під час першого запуску
+      POSTGRES_USER: wattnext
+      POSTGRES_PASSWORD: wattnext
+    ports:
+      - "127.0.0.1:5432:5432"          # порт комп'ютера : порт контейнера; доступ лише з цього ПК
+    volumes:
+      - wattnext-data:/var/lib/postgresql   # дані бази живуть у томі й не зникають після перезапуску контейнера
+    restart: unless-stopped            # підніматися разом із Docker, доки не зупинимо вручну
+
+volumes:
+  wattnext-data:
