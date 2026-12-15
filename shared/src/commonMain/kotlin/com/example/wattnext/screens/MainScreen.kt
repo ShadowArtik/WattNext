@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,11 +22,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import com.example.wattnext.data.DaySchedule
 import com.example.wattnext.data.OutageSlot
 import com.example.wattnext.data.QueueSchedule
+import com.example.wattnext.data.ReportRepository
+import com.example.wattnext.data.ReportsState
 import com.example.wattnext.data.ScheduleRepository
 import com.example.wattnext.data.UserAddress
 import com.example.wattnext.data.dateText
@@ -44,6 +49,7 @@ import com.example.wattnext.ui.formatMinutes
 import com.example.wattnext.ui.slotColor
 import com.example.wattnext.ui.slotLabel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
 // Три можливі стани завантаження графіка
@@ -59,9 +65,44 @@ private sealed interface ScheduleState {
 fun MainScreen(
     address: UserAddress,
     repository: ScheduleRepository,
+    reportRepository: ReportRepository,
     onScheduleLoaded: (QueueSchedule) -> Unit = {},
 ) {
     var state by remember { mutableStateOf<ScheduleState>(ScheduleState.Loading) }
+
+    // Позначки черги: лічильники за годину та скільки позначок чекає на надсилання; null — ще завантажуються
+    var reports by remember(address) { mutableStateOf<ReportsState?>(null) }
+    var sending by remember { mutableStateOf(false) }  // поки true — кнопки неактивні, щоб не натиснути двічі
+
+    // Область корутин екрана: потрібна, щоб запустити надсилання з обробника натискання (onClick не є suspend)
+    val scope = rememberCoroutineScope()
+
+    // Скільки ще чекати до наступної позначки (мс); 0 — кнопки активні.
+    // Початкове значення беремо з репозиторію: він живе в App, тож обмеження зберігається при переході між екранами
+    var cooldownLeft by remember { mutableStateOf(reportRepository.cooldownLeftMillis()) }
+
+    // Поки обмеження діє — раз на секунду оновлюємо зворотний відлік
+    LaunchedEffect(cooldownLeft > 0) {
+        while (cooldownLeft > 0) {
+            delay(1_000)
+            cooldownLeft = reportRepository.cooldownLeftMillis()
+        }
+    }
+
+    // Натискання «Є світло» / «Немає світла»
+    fun sendReport(hasLight: Boolean) {
+        scope.launch {
+            sending = true
+            reports = reportRepository.report(address, hasLight)
+            cooldownLeft = reportRepository.cooldownLeftMillis()
+            sending = false
+        }
+    }
+
+    // При відкритті екрана (і зміні адреси): дослати чергу й отримати лічильники
+    LaunchedEffect(address) {
+        reports = reportRepository.refresh(address)
+    }
 
     // Лічильник для кнопки «Спробувати ще раз»: його зміна перезапускає завантаження
     var reloadKey by remember { mutableStateOf(0) }
@@ -96,16 +137,70 @@ fun MainScreen(
             is ScheduleState.Success -> ScheduleBlock(current.schedule)
         }
 
-        // Кнопки позначок; надсилання на сервер з'явиться на етапі 7
+        // Що повідомили інші користувачі черги
+        ReportsBlock(
+            reports = reports,
+            onRefresh = { scope.launch { reports = reportRepository.refresh(address) } },
+        )
+
+        // Кнопки позначок: фактичний стан світла в користувача зараз.
+        // Неактивні під час надсилання та поки діє обмеження «одна позначка на 5 хвилин»
+        val canReport = !sending && cooldownLeft == 0L
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(onClick = { }, modifier = Modifier.weight(1f)) {
+            Button(onClick = { sendReport(hasLight = true) }, enabled = canReport, modifier = Modifier.weight(1f)) {
                 Text("Є світло")
             }
-            OutlinedButton(onClick = { }, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = { sendReport(hasLight = false) }, enabled = canReport, modifier = Modifier.weight(1f)) {
                 Text("Немає світла")
+            }
+        }
+        if (cooldownLeft > 0) {
+            Text(
+                "Дякуємо! Наступну позначку можна надіслати через ${formatCountdown(cooldownLeft)}",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+// Зворотний відлік "4:05" з мілісекунд (округлюємо вгору, щоб не показувати 0:00, поки ще треба чекати)
+private fun formatCountdown(millis: Long): String {
+    val totalSeconds = (millis + 999) / 1000
+    val seconds = (totalSeconds % 60).toString().padStart(2, '0')
+    return "${totalSeconds / 60}:$seconds"
+}
+
+// Картка позначок черги за останню годину
+@Composable
+private fun ReportsBlock(reports: ReportsState?, onRefresh: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Позначки черги за останню годину", style = MaterialTheme.typography.titleSmall)
+
+            val counts = reports?.counts
+            when {
+                reports == null -> Text("Завантаження…")
+                counts == null -> Text("Немає зв'язку з сервером позначок")
+                else -> Text("Є світло: ${counts.withLight} · Немає світла: ${counts.withoutLight}")
+            }
+
+            // Позначки, що ще не дійшли до сервера (немає інтернету чи сервер вимкнено)
+            if (reports != null && reports.pending > 0) {
+                Text(
+                    "Не надіслано: ${reports.pending}. Надішлемо, щойно з'явиться зв'язок",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            TextButton(onClick = onRefresh, contentPadding = PaddingValues(0.dp)) {
+                Text("Оновити")
             }
         }
     }

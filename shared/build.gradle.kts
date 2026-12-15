@@ -73,6 +73,10 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
+        jvmTest.dependencies {
+            // MockEngine: «несправжній сервер» для тестів — відповідає те, що задамо, без мережі
+            implementation(libs.ktor.client.mock)
+        }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.testRunner)
         }

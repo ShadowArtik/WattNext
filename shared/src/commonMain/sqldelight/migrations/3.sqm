@@ -1,0 +1,10 @@
+-- Міграція бази з версії 3 на версію 4: додаємо чергу ненадісланих позначок «Є / Немає світла».
+-- Виконується лише на пристроях, де база вже існує; нова база створюється одразу повністю з файлів .sq.
+
+CREATE TABLE pendingReport (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    operatorName TEXT NOT NULL,
+    queue TEXT NOT NULL,
+    hasLight INTEGER NOT NULL,
+    createdAt INTEGER NOT NULL
+);

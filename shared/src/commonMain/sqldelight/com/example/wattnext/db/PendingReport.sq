@@ -1,0 +1,26 @@
+-- Позначки «Є / Немає світла», які ще не надіслано на сервер.
+-- Кожна позначка спершу потрапляє сюди, а після успішного надсилання рядок видаляється.
+-- Так позначка не губиться, якщо в момент натискання немає інтернету або сервер недоступний
+CREATE TABLE pendingReport (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    operatorName TEXT NOT NULL,   -- назва значення enum Operator, наприклад "KYIV"
+    queue TEXT NOT NULL,          -- черга, наприклад "20.1"
+    hasLight INTEGER NOT NULL,    -- 1 — «Є світло», 0 — «Немає світла» (окремого типу BOOLEAN у SQLite немає)
+    createdAt INTEGER NOT NULL    -- коли натиснуто кнопку: мілісекунди від 01.01.1970 UTC
+);
+
+-- Додати позначку в чергу на надсилання
+insertPending:
+INSERT INTO pendingReport(operatorName, queue, hasLight, createdAt) VALUES (?, ?, ?, ?);
+
+-- Усі ненадіслані позначки, від найстарішої
+selectPending:
+SELECT * FROM pendingReport ORDER BY id;
+
+-- Видалити позначку після успішного надсилання
+deletePending:
+DELETE FROM pendingReport WHERE id = ?;
+
+-- Видалити застарілі позначки (натиснуті раніше за переданий момент)
+deleteOlderThan:
+DELETE FROM pendingReport WHERE createdAt < ?;

@@ -32,11 +32,15 @@ import com.example.wattnext.data.FakeData
 import com.example.wattnext.data.HistoryStorage
 import com.example.wattnext.data.createDatabase
 import com.example.wattnext.data.QueueSchedule
+import com.example.wattnext.data.ReportQueue
+import com.example.wattnext.data.ReportRepository
 import com.example.wattnext.data.ScheduleCache
 import com.example.wattnext.data.ScheduleRepository
 import com.example.wattnext.data.SettingsStorage
 import com.example.wattnext.data.planReminders
+import com.example.wattnext.network.ReportsApi
 import com.example.wattnext.network.YasnoApi
+import com.example.wattnext.network.createHttpClient
 import com.example.wattnext.reminders.ReminderScheduler
 import com.example.wattnext.screens.AddressScreen
 import com.example.wattnext.screens.MainScreen
@@ -85,10 +89,14 @@ fun App(
         reminderScheduler.replaceAll(planReminders(schedule, reminderSettings))
     }
 
-    // Один клієнт API (усередині — один HTTP-клієнт) на весь застосунок; обидва репозиторії працюють через нього
-    val yasnoApi = remember { YasnoApi() }
+    // Один HTTP-клієнт на весь застосунок: через нього ходять і запити до YASNO, і до нашого сервера позначок
+    val httpClient = remember { createHttpClient() }
+    val yasnoApi = remember { YasnoApi(httpClient) }
     val scheduleRepository = remember { ScheduleRepository(yasnoApi, scheduleCache, historyStorage) }
     val addressRepository = remember { AddressRepository(yasnoApi) }
+
+    // Позначки «Є / Немає світла»: локальна черга + наш сервер
+    val reportRepository = remember { ReportRepository(ReportsApi(httpClient), ReportQueue(database)) }
 
     MaterialTheme {
         Column(
@@ -108,6 +116,7 @@ fun App(
                     Screen.MAIN -> MainScreen(
                         address = address,
                         repository = scheduleRepository,
+                        reportRepository = reportRepository,
                         onScheduleLoaded = { lastSchedule = it },
                     )
                     Screen.ADDRESS -> AddressScreen(

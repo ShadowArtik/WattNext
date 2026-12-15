@@ -13,13 +13,16 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
     <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
 
+    <!-- usesCleartextTraffic: дозволити незашифрований HTTP. Наш навчальний сервер позначок працює по HTTP
+         (http://10.0.2.2:8080); запити до YASNO і далі йдуть по HTTPS -->
     <application
             android:allowBackup="true"
             android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
             android:roundIcon="@mipmap/ic_launcher_round"
             android:supportsRtl="true"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:usesCleartextTraffic="true">
         <activity
                 android:exported="true"
                 android:name=".MainActivity">

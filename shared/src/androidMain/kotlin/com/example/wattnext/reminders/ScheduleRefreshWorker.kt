@@ -11,11 +11,14 @@ import com.example.wattnext.data.AddressStorage
 import com.example.wattnext.data.DatabaseDriverFactory
 import com.example.wattnext.data.FakeData
 import com.example.wattnext.data.HistoryStorage
+import com.example.wattnext.data.ReportQueue
+import com.example.wattnext.data.ReportRepository
 import com.example.wattnext.data.ScheduleCache
 import com.example.wattnext.data.ScheduleRepository
 import com.example.wattnext.data.SettingsStorage
 import com.example.wattnext.data.planReminders
 import com.example.wattnext.db.WattNextDatabase
+import com.example.wattnext.network.ReportsApi
 import com.example.wattnext.network.YasnoApi
 import com.example.wattnext.network.createHttpClient
 import java.util.concurrent.TimeUnit
@@ -41,6 +44,11 @@ class ScheduleRefreshWorker(context: Context, params: WorkerParameters) : Corout
             ReminderScheduler(applicationContext).replaceAll(reminders)
 
             Log.d(TAG, "Графік оновлено (з кешу: ${schedule.fromCache}), нагадувань заплановано: ${reminders.size}")
+
+            // Заодно дослати позначки «Є / Немає світла», які не пішли без інтернету (навіть якщо застосунок не відкривали)
+            val reportQueue = ReportQueue(database)
+            val sent = ReportRepository(ReportsApi(httpClient), reportQueue).sendPending()
+            Log.d(TAG, "Позначки: ${if (sent) "черга надіслана" else "сервер недоступний"}, чекають: ${reportQueue.all().size}")
         } catch (e: CancellationException) {
             throw e  // систему попросили зупинити завдання — це не помилка
         } catch (e: Exception) {
