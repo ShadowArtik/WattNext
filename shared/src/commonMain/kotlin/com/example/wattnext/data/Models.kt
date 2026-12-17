@@ -21,11 +21,13 @@ data class DaySchedule(
 fun DaySchedule.minutesOff(): Int =
     slots.filter { it.type == SlotType.OFF }.sumOf { it.end - it.start }
 
-// Графік черги на сьогодні й завтра; fromCache = true — графік узято з локальної бази, бо мережа недоступна
+// Графік черги на сьогодні й завтра; fromCache = true — графік узято з локальної бази, бо мережа недоступна.
+// updatedAtMillis — коли збережений графік було завантажено з мережі (null — невідомо)
 data class QueueSchedule(
     val today: DaySchedule,
     val tomorrow: DaySchedule,
     val fromCache: Boolean = false,
+    val updatedAtMillis: Long? = null,
 )
 
 // Оператор системи розподілу (DSO). regionId і dsoId — номери, за якими його знає API YASNO

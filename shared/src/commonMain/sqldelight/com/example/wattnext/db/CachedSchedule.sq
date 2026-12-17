@@ -6,7 +6,8 @@ CREATE TABLE cachedDay (
     dayIndex INTEGER NOT NULL PRIMARY KEY,
     operatorName TEXT NOT NULL,   -- для якого оператора збережено
     queue TEXT NOT NULL,          -- для якої черги збережено
-    date TEXT NOT NULL            -- дата дня, наприклад "30.11.2026"
+    date TEXT NOT NULL,           -- дата дня, наприклад "30.11.2026"
+    savedAt INTEGER NOT NULL DEFAULT 0  -- коли графік завантажено з мережі (мілісекунди); 0 — невідомо
 );
 
 -- Відрізки доби; dayIndex показує, до якого дня з cachedDay належить відрізок
@@ -25,7 +26,7 @@ selectSlots:
 SELECT * FROM cachedSlot WHERE dayIndex = ? ORDER BY startMinute;
 
 insertDay:
-INSERT INTO cachedDay(dayIndex, operatorName, queue, date) VALUES (?, ?, ?, ?);
+INSERT INTO cachedDay(dayIndex, operatorName, queue, date, savedAt) VALUES (?, ?, ?, ?, ?);
 
 insertSlot:
 INSERT INTO cachedSlot(dayIndex, startMinute, endMinute, type) VALUES (?, ?, ?, ?);

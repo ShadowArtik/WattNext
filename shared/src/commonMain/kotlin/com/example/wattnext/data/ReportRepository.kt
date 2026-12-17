@@ -4,8 +4,6 @@ import com.example.wattnext.network.QueueReportsDto
 import com.example.wattnext.network.ReportRequestDto
 import com.example.wattnext.network.ReportsApi
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 // Скільки людей черги за останню годину повідомили «Є світло» і «Немає світла»
 data class QueueReports(
@@ -87,6 +85,3 @@ class ReportRepository(
 }
 
 internal fun QueueReportsDto.toModel() = QueueReports(withLight = withLight, withoutLight = withoutLight)
-
-@OptIn(ExperimentalTime::class)
-private fun currentMillis(): Long = Clock.System.now().toEpochMilliseconds()

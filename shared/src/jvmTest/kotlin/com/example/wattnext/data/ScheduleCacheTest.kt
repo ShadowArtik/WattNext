@@ -31,8 +31,16 @@ class ScheduleCacheTest {
 
     @Test
     fun savedScheduleIsLoadedBack() {
-        cache.save(kyiv, schedule)
-        assertEquals(schedule, cache.load(kyiv))
+        cache.save(kyiv, schedule, savedAtMillis = 1_765_000_000_000)
+        // Повертається той самий графік разом із часом збереження
+        assertEquals(schedule.copy(updatedAtMillis = 1_765_000_000_000), cache.load(kyiv))
+    }
+
+    @Test
+    fun updateTimeIsShownInKyivTime() {
+        // 1_765_000_000_000 мс = 06.12.2025 05:46:40 UTC = 07:46 за Києвом (зима, UTC+2)
+        cache.save(kyiv, schedule, savedAtMillis = 1_765_000_000_000)
+        assertEquals("06.12.2025 07:46", kyivDateTimeText(cache.load(kyiv)!!.updatedAtMillis!!))
     }
 
     @Test

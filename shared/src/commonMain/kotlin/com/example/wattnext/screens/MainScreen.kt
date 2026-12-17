@@ -42,6 +42,7 @@ import com.example.wattnext.data.ReportsState
 import com.example.wattnext.data.ScheduleRepository
 import com.example.wattnext.data.UserAddress
 import com.example.wattnext.data.dateText
+import com.example.wattnext.data.kyivDateTimeText
 import com.example.wattnext.data.kyivNow
 import com.example.wattnext.data.minuteOfDay
 import com.example.wattnext.ui.DayTimeline
@@ -50,6 +51,9 @@ import com.example.wattnext.ui.slotColor
 import com.example.wattnext.ui.slotLabel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.plus
 import kotlin.coroutines.cancellation.CancellationException
 
 // Три можливі стани завантаження графіка
@@ -122,6 +126,27 @@ fun MainScreen(
         }
     }
 
+    // F-02: поки на екрані збережений графік (немає мережі) — кожні 15 секунд тихо пробуємо завантажити свіжий.
+    // Щойно інтернет з'явиться, графік і позначки оновляться самі, без натискань
+    val showingCache = (state as? ScheduleState.Success)?.schedule?.fromCache == true
+    LaunchedEffect(address, showingCache) {
+        while (showingCache) {
+            delay(15_000)
+            val schedule = try {
+                repository.loadSchedule(address)  // без мережі знову поверне збережений графік
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                continue  // наступна спроба за 15 секунд
+            }
+            if (!schedule.fromCache) {
+                onScheduleLoaded(schedule)
+                state = ScheduleState.Success(schedule)  // showingCache стане false — цикл завершиться
+                reports = reportRepository.refresh(address)
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -134,7 +159,14 @@ fun MainScreen(
         when (val current = state) {
             ScheduleState.Loading -> LoadingBlock()
             is ScheduleState.Error -> ErrorBlock(current.message, onRetry = { reloadKey++ })
-            is ScheduleState.Success -> ScheduleBlock(current.schedule)
+            is ScheduleState.Success -> ScheduleBlock(
+                schedule = current.schedule,
+                // Кнопка «Оновити» в плашці «немає зв'язку»: не чекати автоспроби, а перевірити одразу
+                onRefresh = {
+                    reloadKey++  // перезапускає завантаження графіка
+                    scope.launch { reports = reportRepository.refresh(address) }
+                },
+            )
         }
 
         // Що повідомили інші користувачі черги
@@ -239,7 +271,7 @@ private fun ErrorBlock(message: String, onRetry: () -> Unit) {
 
 // Отриманий графік: стан «зараз» і картки двох днів
 @Composable
-private fun ScheduleBlock(schedule: QueueSchedule) {
+private fun ScheduleBlock(schedule: QueueSchedule, onRefresh: () -> Unit) {
     // Поточний київський час; оновлюється кожні 30 секунд, поки графік на екрані
     var now by remember { mutableStateOf(kyivNow()) }
     LaunchedEffect(Unit) {
@@ -265,19 +297,37 @@ private fun ScheduleBlock(schedule: QueueSchedule) {
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         ) {
-            Text(
-                text = "Немає зв'язку з сервером. Показано збережений графік — перевірте дати.",
-                modifier = Modifier.padding(12.dp),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            // Час, коли графік востаннє завантажено з мережі (вимога F-02); для старого кешу він невідомий
+            val updated = schedule.updatedAtMillis?.let { "від ${kyivDateTimeText(it)}" } ?: "збережений раніше"
+            Column(modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)) {
+                Text(
+                    text = "Немає зв'язку з сервером. Показано графік $updated. Оновимо, щойно з'явиться інтернет.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(onClick = onRefresh, contentPadding = PaddingValues(0.dp)) {
+                    Text("Оновити")
+                }
+            }
         }
     }
 
     if (currentSlot != null) {
         StatusCard(currentSlot, minute)
     }
-    DayCard(title = "Сьогодні", day = schedule.today)
-    DayCard(title = "Завтра", day = schedule.tomorrow)
+    DayCard(title = dayTitle(schedule.today.date, now, default = "Сьогодні"), day = schedule.today)
+    DayCard(title = dayTitle(schedule.tomorrow.date, now, default = "Завтра"), day = schedule.tomorrow)
+}
+
+// Підпис картки дня за її датою. У збереженому графіку «сьогодні» може бути вже минулим днем —
+// тоді пишемо просто дату, а не «Сьогодні». Порожня дата — графік на день ще не опубліковано
+private fun dayTitle(date: String, now: LocalDateTime, default: String): String {
+    val today = now.date
+    return when (date) {
+        "" -> default
+        today.dateText() -> "Сьогодні · $date"
+        today.plus(1, DateTimeUnit.DAY).dateText() -> "Завтра · $date"
+        else -> date
+    }
 }
 
 // Велика картка «Зараз»: колір і текст залежать від поточного відрізка
@@ -308,7 +358,7 @@ private fun DayCard(title: String, day: DaySchedule) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("$title · ${day.date}", style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium)
 
             if (day.slots.isEmpty()) {
                 Text("Графік ще не опубліковано")

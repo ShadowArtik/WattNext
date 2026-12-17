@@ -10,14 +10,14 @@ class ScheduleCache(database: WattNextDatabase) {
     // Згенеровані SQLDelight функції запитів із файлу CachedSchedule.sq
     private val queries = database.cachedScheduleQueries
 
-    // Зберегти графік, замінивши попередній
-    fun save(address: UserAddress, schedule: QueueSchedule) {
+    // Зберегти графік, замінивши попередній. savedAtMillis — коли графік отримано з мережі
+    fun save(address: UserAddress, schedule: QueueSchedule, savedAtMillis: Long = currentMillis()) {
         // Транзакція: усі команди виконуються як одна — або всі, або жодна
         queries.transaction {
             queries.clearSlots()
             queries.clearDays()
-            saveDay(dayIndex = 0, address = address, day = schedule.today)
-            saveDay(dayIndex = 1, address = address, day = schedule.tomorrow)
+            saveDay(dayIndex = 0, address = address, day = schedule.today, savedAtMillis = savedAtMillis)
+            saveDay(dayIndex = 1, address = address, day = schedule.tomorrow, savedAtMillis = savedAtMillis)
         }
     }
 
@@ -33,15 +33,17 @@ class ScheduleCache(database: WattNextDatabase) {
         return QueueSchedule(
             today = loadDay(days[0]),
             tomorrow = loadDay(days[1]),
+            updatedAtMillis = days[0].savedAt.takeIf { it > 0 },  // 0 — збережено до появи цього поля, час невідомий
         )
     }
 
-    private fun saveDay(dayIndex: Long, address: UserAddress, day: DaySchedule) {
+    private fun saveDay(dayIndex: Long, address: UserAddress, day: DaySchedule, savedAtMillis: Long) {
         queries.insertDay(
             dayIndex = dayIndex,
             operatorName = address.operator.name,
             queue = address.queue,
             date = day.date,
+            savedAt = savedAtMillis,
         )
         day.slots.forEach { slot ->
             queries.insertSlot(

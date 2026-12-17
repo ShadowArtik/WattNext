@@ -19,6 +19,10 @@ private val kyivZone: TimeZone =
 @OptIn(ExperimentalTime::class)
 fun kyivNow(): LocalDateTime = Clock.System.now().toLocalDateTime(kyivZone)
 
+// Поточний момент у мілісекундах (так час зберігається в базі)
+@OptIn(ExperimentalTime::class)
+fun currentMillis(): Long = Clock.System.now().toEpochMilliseconds()
+
 // Хвилина доби, як у відрізках графіка: 07:30 -> 450
 fun LocalDateTime.minuteOfDay(): Int = hour * 60 + minute
 
