@@ -28,4 +28,22 @@ class SettingsStorageTest {
         // Новий об'єкт — ніби застосунок запустили заново
         assertEquals(ReminderSettings(enabled = true, minutesBefore = 60), SettingsStorage(file).loadReminders())
     }
+
+    @Test
+    fun themeIsSystemByDefault() {
+        file.delete()
+        assertEquals(ThemeMode.SYSTEM, SettingsStorage(file).loadThemeMode())
+    }
+
+    @Test
+    fun themeAndRemindersDoNotOverwriteEachOther() {
+        val storage = SettingsStorage(file)
+        storage.saveThemeMode(ThemeMode.DARK)
+        storage.saveReminders(ReminderSettings(enabled = true, minutesBefore = 15))
+
+        // Після збереження нагадувань тема має лишитися, і навпаки
+        val restarted = SettingsStorage(file)
+        assertEquals(ThemeMode.DARK, restarted.loadThemeMode())
+        assertEquals(ReminderSettings(enabled = true, minutesBefore = 15), restarted.loadReminders())
+    }
 }

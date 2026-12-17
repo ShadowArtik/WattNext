@@ -54,6 +54,9 @@ data class ReminderSettings(
     val minutesBefore: Int = 30,
 )
 
+// Тема оформлення, яку обрав користувач: як у системі, завжди світла або завжди темна
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
 // Статистика одного дня: підпис дня та скільки годин не було світла;
 // hoursOff = null — даних за цей день немає (застосунок тоді не відкривали)
 data class DayStat(

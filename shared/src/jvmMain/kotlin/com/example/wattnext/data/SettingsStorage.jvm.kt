@@ -11,10 +11,7 @@ actual class SettingsStorage(
 
     actual fun loadReminders(): ReminderSettings {
         val default = ReminderSettings()
-        val properties = Properties()
-        if (file.exists()) {
-            file.inputStream().use { properties.load(it) }
-        }
+        val properties = readProperties()
         return ReminderSettings(
             enabled = properties.getProperty(KEY_ENABLED)?.toBoolean() ?: default.enabled,
             minutesBefore = properties.getProperty(KEY_MINUTES)?.toIntOrNull() ?: default.minutesBefore,
@@ -22,10 +19,32 @@ actual class SettingsStorage(
     }
 
     actual fun saveReminders(settings: ReminderSettings) {
-        val properties = Properties()
+        // Спершу читаємо файл, щоб не стерти інші налаштування (наприклад, тему), і лише міняємо свої ключі
+        val properties = readProperties()
         properties.setProperty(KEY_ENABLED, settings.enabled.toString())
         properties.setProperty(KEY_MINUTES, settings.minutesBefore.toString())
+        writeProperties(properties)
+    }
 
+    actual fun loadThemeMode(): ThemeMode = themeModeFromName(readProperties().getProperty(KEY_THEME))
+
+    actual fun saveThemeMode(mode: ThemeMode) {
+        val properties = readProperties()
+        properties.setProperty(KEY_THEME, mode.name)
+        writeProperties(properties)
+    }
+
+    // Прочитати весь файл; якщо його ще немає — порожній набір
+    private fun readProperties(): Properties {
+        val properties = Properties()
+        if (file.exists()) {
+            file.inputStream().use { properties.load(it) }
+        }
+        return properties
+    }
+
+    // Записати весь набір у файл
+    private fun writeProperties(properties: Properties) {
         file.parentFile?.mkdirs()  // створити папку, якщо її ще немає
         file.outputStream().use { properties.store(it, "WattNext settings") }
     }
@@ -33,5 +52,6 @@ actual class SettingsStorage(
     private companion object {
         const val KEY_ENABLED = "reminders_enabled"
         const val KEY_MINUTES = "reminders_minutes_before"
+        const val KEY_THEME = "theme_mode"
     }
 }

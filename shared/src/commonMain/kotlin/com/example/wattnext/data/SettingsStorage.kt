@@ -8,4 +8,14 @@ expect class SettingsStorage {
 
     // Зберегти налаштування нагадувань
     fun saveReminders(settings: ReminderSettings)
+
+    // Прочитати обрану тему; якщо ще не обирали — «як у системі»
+    fun loadThemeMode(): ThemeMode
+
+    // Зберегти обрану тему
+    fun saveThemeMode(mode: ThemeMode)
 }
+
+// Перетворити збережений рядок назад на ThemeMode. Невідоме або порожнє значення — «як у системі»
+internal fun themeModeFromName(name: String?): ThemeMode =
+    ThemeMode.entries.find { it.name == name } ?: ThemeMode.SYSTEM

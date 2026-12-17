@@ -1,5 +1,6 @@
 package com.example.wattnext
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -35,6 +36,7 @@ import com.example.wattnext.data.ReportRepository
 import com.example.wattnext.data.ScheduleCache
 import com.example.wattnext.data.ScheduleRepository
 import com.example.wattnext.data.SettingsStorage
+import com.example.wattnext.data.ThemeMode
 import com.example.wattnext.data.planReminders
 import com.example.wattnext.network.ReportsApi
 import com.example.wattnext.network.YasnoApi
@@ -69,6 +71,7 @@ fun App(
     driverFactory: DatabaseDriverFactory,
     settingsStorage: SettingsStorage,
     reminderScheduler: ReminderScheduler,
+    onDarkThemeChange: (Boolean) -> Unit = {},
 ) {
     // Який екран зараз відкритий
     var currentScreen by remember { mutableStateOf(Screen.MAIN) }
@@ -86,6 +89,17 @@ fun App(
     // Налаштування нагадувань: при запуску читаємо зі сховища налаштувань.
     // Живуть тут, щоб не губилися при переходах між екранами
     var reminderSettings by remember { mutableStateOf(settingsStorage.loadReminders()) }
+
+    // Обрана тема: теж зі сховища налаштувань. Перетворюємо вибір на «темна чи ні»
+    var themeMode by remember { mutableStateOf(settingsStorage.loadThemeMode()) }
+    val darkTheme = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+
+    // Повідомити платформу про зміну теми (Android перефарбовує значки рядка стану)
+    LaunchedEffect(darkTheme) { onDarkThemeChange(darkTheme) }
 
     // Останній отриманий графік (з мережі або з кешу); null — ще не завантажено
     var lastSchedule by remember { mutableStateOf<QueueSchedule?>(null) }
@@ -105,8 +119,8 @@ fun App(
     // Позначки «Є / Немає світла»: локальна черга + наш сервер
     val reportRepository = remember { ReportRepository(ReportsApi(httpClient), ReportQueue(database)) }
 
-    // Наша тема «Спокій» (ui/Theme.kt); Surface заливає весь екран кольором фону теми
-    WattNextTheme {
+    // Наша тема «Спокій» (ui/Theme.kt), світла або темна; Surface заливає весь екран кольором фону теми
+    WattNextTheme(darkTheme = darkTheme) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
                 modifier = Modifier
@@ -142,6 +156,11 @@ fun App(
                             onSettingsChange = { newSettings ->
                                 reminderSettings = newSettings
                                 settingsStorage.saveReminders(newSettings)  // запам'ятовуємо до наступного запуску
+                            },
+                            themeMode = themeMode,
+                            onThemeModeChange = { newMode ->
+                                themeMode = newMode
+                                settingsStorage.saveThemeMode(newMode)
                             },
                         )
                     }

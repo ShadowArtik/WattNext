@@ -19,15 +19,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.example.wattnext.data.ReminderSettings
+import com.example.wattnext.data.ThemeMode
 
 // Варіанти часу попередження, хвилини
 private val reminderOptions = listOf(15, 30, 60)
 
-// Екран налаштувань: увімкнення нагадувань і вибір часу попередження
+// Варіанти теми та їхні підписи
+private val themeOptions = listOf(
+    ThemeMode.SYSTEM to "Як у системі",
+    ThemeMode.LIGHT to "Світла",
+    ThemeMode.DARK to "Темна",
+)
+
+// Екран налаштувань: нагадування (увімкнення й час попередження) та тема оформлення
 @Composable
 fun SettingsScreen(
     settings: ReminderSettings,
     onSettingsChange: (ReminderSettings) -> Unit,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -74,6 +84,26 @@ fun SettingsScreen(
                 "Сповіщення надходитиме за ${settings.minutesBefore} хв до початку відключення (на Android).",
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+
+        // Вибір теми: той самий прийом із RadioButton, що й для часу попередження
+        Text("Тема оформлення", style = MaterialTheme.typography.titleSmall)
+        Column(modifier = Modifier.selectableGroup()) {
+            themeOptions.forEach { (mode, title) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectable(
+                            selected = themeMode == mode,
+                            onClick = { onThemeModeChange(mode) },
+                            role = Role.RadioButton,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = themeMode == mode, onClick = null)
+                    Text(title)
+                }
+            }
         }
     }
 }
