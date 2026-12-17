@@ -9,18 +9,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,7 +35,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.wattnext.data.DaySchedule
 import com.example.wattnext.data.OutageSlot
@@ -40,6 +45,7 @@ import com.example.wattnext.data.QueueSchedule
 import com.example.wattnext.data.ReportRepository
 import com.example.wattnext.data.ReportsState
 import com.example.wattnext.data.ScheduleRepository
+import com.example.wattnext.data.SlotType
 import com.example.wattnext.data.UserAddress
 import com.example.wattnext.data.dateText
 import com.example.wattnext.data.kyivDateTimeText
@@ -49,12 +55,18 @@ import com.example.wattnext.ui.DayTimeline
 import com.example.wattnext.ui.formatMinutes
 import com.example.wattnext.ui.slotColor
 import com.example.wattnext.ui.slotLabel
+import com.example.wattnext.ui.timeLeftText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.plus
 import kotlin.coroutines.cancellation.CancellationException
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import wattnext.shared.generated.resources.Res
+import wattnext.shared.generated.resources.ic_power_off
+import wattnext.shared.generated.resources.ic_power_on
 
 // Три можливі стани завантаження графіка
 private sealed interface ScheduleState {
@@ -172,6 +184,7 @@ fun MainScreen(
         // Що повідомили інші користувачі черги
         ReportsBlock(
             reports = reports,
+            cooldownLeft = cooldownLeft,
             onRefresh = { scope.launch { reports = reportRepository.refresh(address) } },
         )
 
@@ -182,19 +195,46 @@ fun MainScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Button(onClick = { sendReport(hasLight = true) }, enabled = canReport, modifier = Modifier.weight(1f)) {
-                Text("Є світло")
-            }
-            OutlinedButton(onClick = { sendReport(hasLight = false) }, enabled = canReport, modifier = Modifier.weight(1f)) {
-                Text("Немає світла")
-            }
-        }
-        if (cooldownLeft > 0) {
-            Text(
-                "Дякуємо! Наступну позначку можна надіслати через ${formatCountdown(cooldownLeft)}",
-                style = MaterialTheme.typography.bodySmall,
+            ReportButton(
+                text = "Є світло",
+                icon = Res.drawable.ic_power_on,
+                color = slotColor(SlotType.ON),
+                enabled = canReport,
+                onClick = { sendReport(hasLight = true) },
+                modifier = Modifier.weight(1f),
+            )
+            ReportButton(
+                text = "Немає світла",
+                icon = Res.drawable.ic_power_off,
+                color = slotColor(SlotType.OFF),
+                enabled = canReport,
+                onClick = { sendReport(hasLight = false) },
+                modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+// Кнопка позначки: заливка кольором стану (як на шкалі доби) та іконка блискавки.
+// Неактивна кнопка Material сама стає сірою — так видно, що зараз натиснути не можна
+@Composable
+private fun ReportButton(
+    text: String,
+    icon: DrawableResource,
+    color: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(48.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
+    ) {
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -207,7 +247,7 @@ private fun formatCountdown(millis: Long): String {
 
 // Картка позначок черги за останню годину
 @Composable
-private fun ReportsBlock(reports: ReportsState?, onRefresh: () -> Unit) {
+private fun ReportsBlock(reports: ReportsState?, cooldownLeft: Long, onRefresh: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -220,6 +260,16 @@ private fun ReportsBlock(reports: ReportsState?, onRefresh: () -> Unit) {
                 reports == null -> Text("Завантаження…")
                 counts == null -> Text("Немає зв'язку з сервером позначок")
                 else -> Text("Є світло: ${counts.withLight} · Немає світла: ${counts.withoutLight}")
+            }
+
+            // Щойно надіслали позначку: дякуємо й показуємо, коли можна наступну.
+            // Рядок у картці над кнопками — його видно одразу, без прокручування
+            if (cooldownLeft > 0) {
+                Text(
+                    "Дякуємо за позначку! Наступну можна надіслати через ${formatCountdown(cooldownLeft)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
 
             // Позначки, що ще не дійшли до сервера (немає інтернету чи сервер вимкнено)
@@ -314,7 +364,12 @@ private fun ScheduleBlock(schedule: QueueSchedule, onRefresh: () -> Unit) {
     if (currentSlot != null) {
         StatusCard(currentSlot, minute)
     }
-    DayCard(title = dayTitle(schedule.today.date, now, default = "Сьогодні"), day = schedule.today)
+    // Риска «зараз» — лише на шкалі справді сьогоднішнього дня
+    DayCard(
+        title = dayTitle(schedule.today.date, now, default = "Сьогодні"),
+        day = schedule.today,
+        nowMinute = if (isActualToday) minute else null,
+    )
     DayCard(title = dayTitle(schedule.tomorrow.date, now, default = "Завтра"), day = schedule.tomorrow)
 }
 
@@ -334,25 +389,44 @@ private fun dayTitle(date: String, now: LocalDateTime, default: String): String 
 @Composable
 private fun StatusCard(slot: OutageSlot, minute: Int) {
     val color = slotColor(slot.type)
+    // Та сама блискавка, що й на кнопках позначок: є світло — звичайна, інакше — перекреслена
+    val icon = if (slot.type == SlotType.ON) Res.drawable.ic_power_on else Res.drawable.ic_power_off
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f)),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("Зараз · ${formatMinutes(minute)}", color = color)
-            Text(
-                text = "${slotLabel(slot.type).replaceFirstChar { it.uppercase() }} до ${formatMinutes(slot.end)}",
-                color = color,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Кругла піктограма стану кольору відрізка
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(color, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+            }
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text("Зараз · ${formatMinutes(minute)}", color = color)
+                Text(
+                    text = "${slotLabel(slot.type).replaceFirstChar { it.uppercase() }} до ${formatMinutes(slot.end)}",
+                    color = color,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                // Головне, заради чого відкривають застосунок: скільки ще чекати
+                Text(timeLeftText(slot.end - minute), color = color)
+            }
         }
     }
 }
 
 // Картка дня: шкала доби та список відрізків; якщо графіка немає — повідомлення
 @Composable
-private fun DayCard(title: String, day: DaySchedule) {
+private fun DayCard(title: String, day: DaySchedule, nowMinute: Int? = null) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -363,7 +437,7 @@ private fun DayCard(title: String, day: DaySchedule) {
             if (day.slots.isEmpty()) {
                 Text("Графік ще не опубліковано")
             } else {
-                DayTimeline(day)
+                DayTimeline(day, nowMinute = nowMinute)
                 day.slots.forEach { slot ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Іконка застосунку для вікна на ПК: бірюзовий квадрат із заокругленими кутами та біла блискавка
+     (та сама, що на Android). Блискавка — Material Icons, Google, ліцензія Apache 2.0.
+     Розмір 256dp — щоб Windows не розтягувала маленьку картинку на панелі задач -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="256dp"
+    android:height="256dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF0F6E66"
+        android:pathData="M5,0h14a5,5 0 0,1 5,5v14a5,5 0 0,1 -5,5h-14a5,5 0 0,1 -5,-5v-14a5,5 0 0,1 5,-5z" />
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:scaleX="0.8"
+        android:scaleY="0.8">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M7,2v11h3v9l7,-12h-4l4,-8z" />
+    </group>
+</vector>

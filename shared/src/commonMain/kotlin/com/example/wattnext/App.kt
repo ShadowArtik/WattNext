@@ -1,18 +1,17 @@
 package com.example.wattnext
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContentPadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.wattnext.data.AddressRepository
 import com.example.wattnext.data.AddressStorage
 import com.example.wattnext.data.DatabaseDriverFactory
@@ -46,13 +44,22 @@ import com.example.wattnext.screens.AddressScreen
 import com.example.wattnext.screens.MainScreen
 import com.example.wattnext.screens.SettingsScreen
 import com.example.wattnext.screens.StatsScreen
+import com.example.wattnext.ui.WattNextTheme
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import wattnext.shared.generated.resources.Res
+import wattnext.shared.generated.resources.ic_home
+import wattnext.shared.generated.resources.ic_location
+import wattnext.shared.generated.resources.ic_settings
+import wattnext.shared.generated.resources.ic_stats
 
-// Чотири екрани застосунку та їхні підписи на кнопках
-enum class Screen(val title: String) {
-    MAIN("Головна"),
-    ADDRESS("Адреса"),
-    STATS("Статистика"),
-    SETTINGS("Налаштування"),
+// Чотири екрани застосунку: підпис та іконка в нижній панелі навігації.
+// Іконки — векторні файли в composeResources/drawable; Res.drawable.* генерує плагін Compose
+enum class Screen(val title: String, val icon: DrawableResource) {
+    MAIN("Головна", Res.drawable.ic_home),
+    ADDRESS("Адреса", Res.drawable.ic_location),
+    STATS("Статистика", Res.drawable.ic_stats),
+    SETTINGS("Налаштування", Res.drawable.ic_settings),
 }
 
 // driverFactory, settingsStorage і reminderScheduler передає платформа (Android або ПК): лише вона вміє
@@ -98,89 +105,61 @@ fun App(
     // Позначки «Є / Немає світла»: локальна черга + наш сервер
     val reportRepository = remember { ReportRepository(ReportsApi(httpClient), ReportQueue(database)) }
 
-    MaterialTheme {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeContentPadding(),
-        ) {
-            // Область екрана займає весь вільний простір над кнопками
-            Box(
+    // Наша тема «Спокій» (ui/Theme.kt); Surface заливає весь екран кольором фону теми
+    WattNextTheme {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center,
+                    .fillMaxSize()
+                    .safeContentPadding(),
             ) {
-                when (currentScreen) {
-                    Screen.MAIN -> MainScreen(
-                        address = address,
-                        repository = scheduleRepository,
-                        reportRepository = reportRepository,
-                        onScheduleLoaded = { lastSchedule = it },
-                    )
-                    Screen.ADDRESS -> AddressScreen(
-                        repository = addressRepository,
-                        onSave = { newAddress ->
-                            address = newAddress
-                            addressStorage.save(newAddress)  // запам'ятовуємо в базі до наступного запуску
-                            currentScreen = Screen.MAIN
-                        },
-                    )
-                    Screen.STATS -> StatsScreen(address = address, history = historyStorage)
-                    Screen.SETTINGS -> SettingsScreen(
-                        settings = reminderSettings,
-                        onSettingsChange = { newSettings ->
-                            reminderSettings = newSettings
-                            settingsStorage.saveReminders(newSettings)  // запам'ятовуємо до наступного запуску
-                        },
-                    )
+                // Область екрана займає весь вільний простір над кнопками
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when (currentScreen) {
+                        Screen.MAIN -> MainScreen(
+                            address = address,
+                            repository = scheduleRepository,
+                            reportRepository = reportRepository,
+                            onScheduleLoaded = { lastSchedule = it },
+                        )
+                        Screen.ADDRESS -> AddressScreen(
+                            repository = addressRepository,
+                            onSave = { newAddress ->
+                                address = newAddress
+                                addressStorage.save(newAddress)  // запам'ятовуємо в базі до наступного запуску
+                                currentScreen = Screen.MAIN
+                            },
+                        )
+                        Screen.STATS -> StatsScreen(address = address, history = historyStorage)
+                        Screen.SETTINGS -> SettingsScreen(
+                            settings = reminderSettings,
+                            onSettingsChange = { newSettings ->
+                                reminderSettings = newSettings
+                                settingsStorage.saveReminders(newSettings)  // запам'ятовуємо до наступного запуску
+                            },
+                        )
+                    }
                 }
-            }
 
-            HorizontalDivider()
-
-            // Нижня панель навігації: по одній кнопці на кожен екран
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Screen.entries.forEach { screen ->
-                    ScreenButton(
-                        text = screen.title,
-                        active = screen == currentScreen,
-                        modifier = Modifier.weight(1f),
-                        onClick = { currentScreen = screen },
-                    )
+                // Нижня панель навігації Material 3: іконка + підпис для кожного екрана.
+                // windowInsets = 0 — відступ від системних кнопок Android уже дає safeContentPadding вище
+                NavigationBar(windowInsets = WindowInsets(0)) {
+                    Screen.entries.forEach { screen ->
+                        NavigationBarItem(
+                            selected = screen == currentScreen,
+                            onClick = { currentScreen = screen },
+                            icon = { Icon(painterResource(screen.icon), contentDescription = null) },
+                            label = { Text(screen.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
                 }
             }
         }
     }
-}
-
-// Кнопка навігації: активна — заповнена, інші — з рамкою
-@Composable
-private fun ScreenButton(
-    text: String,
-    active: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val padding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
-    if (active) {
-        Button(onClick = onClick, modifier = modifier, contentPadding = padding) {
-            ButtonLabel(text)
-        }
-    } else {
-        OutlinedButton(onClick = onClick, modifier = modifier, contentPadding = padding) {
-            ButtonLabel(text)
-        }
-    }
-}
-
-@Composable
-private fun ButtonLabel(text: String) {
-    Text(text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
