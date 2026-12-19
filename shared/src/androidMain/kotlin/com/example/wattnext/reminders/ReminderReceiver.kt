@@ -9,8 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 
-// Приймач сигналу від будильника: система викликає onReceive у потрібний час
-// (навіть якщо застосунок закритий), а ми показуємо сповіщення
+// Показує сповіщення, коли спрацьовує будильник (навіть якщо застосунок закритий)
 class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -18,13 +17,11 @@ class ReminderReceiver : BroadcastReceiver() {
         val id = intent.getIntExtra(EXTRA_ID, 0)
         val manager = context.getSystemService(NotificationManager::class.java)
 
-        // Канал сповіщень (обов'язковий з Android 8). Користувач бачить його в налаштуваннях застосунку
-        // і може вимкнути окремо. Повторне створення нічого не змінює
+        // Канал обов'язковий з Android 8; повторне створення нічого не змінює
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Нагадування про відключення", NotificationManager.IMPORTANCE_HIGH)
         )
 
-        // Натискання на сповіщення відкриває застосунок
         val openApp = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
             PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE)
         }
@@ -34,10 +31,10 @@ class ReminderReceiver : BroadcastReceiver() {
             .setContentTitle("Скоро відключення світла")
             .setContentText(text)
             .setContentIntent(openApp)
-            .setAutoCancel(true)  // сповіщення зникає після натискання
+            .setAutoCancel(true)
             .build()
 
-        // Якщо дозволу на сповіщення немає, Android просто нічого не покаже
+        // Без дозволу на сповіщення Android мовчки нічого не покаже
         manager.notify(id, notification)
         Log.d(TAG, "Будильник спрацював, показано сповіщення: $text")
     }

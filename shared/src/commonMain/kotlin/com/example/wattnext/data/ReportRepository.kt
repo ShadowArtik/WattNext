@@ -5,36 +5,32 @@ import com.example.wattnext.network.ReportRequestDto
 import com.example.wattnext.network.ReportsApi
 import kotlin.coroutines.cancellation.CancellationException
 
-// Скільки людей черги за останню годину повідомили «Є світло» і «Немає світла»
+// Кількість позначок черги за останню годину
 data class QueueReports(
     val withLight: Int,
     val withoutLight: Int,
 )
 
-// Що показати на екрані: лічильники (null — сервер зараз недоступний) і скільки позначок ще чекає на надсилання
+// counts = null — сервер недоступний; pending — позначки, що чекають на надсилання
 data class ReportsState(
     val counts: QueueReports?,
     val pending: Int,
 )
 
-// Репозиторій позначок «Є / Немає світла»: поєднує локальну чергу (ReportQueue) і наш сервер (ReportsApi).
-// Правило: позначка спершу зберігається локально, потім надсилається — тож без інтернету вона не губиться
+// Позначки «Є / Немає світла»: спершу зберігаються в локальній черзі, потім надсилаються на сервер,
+// тож без інтернету не губляться
 class ReportRepository(
     private val api: ReportsApi,
     private val queue: ReportQueue,
 ) {
-    // Коли користувач востаннє надіслав позначку (у цьому запуску застосунку); null — ще не надсилав
     private var lastReportMillis: Long? = null
 
-    // Скільки ще чекати до наступної позначки; 0 — можна надсилати.
-    // Обмеження: не частіше ніж раз на COOLDOWN_MILLIS, щоб одна людина не «накручувала» лічильники
+    // Захист від накручування: одна позначка на COOLDOWN_MILLIS (лише в межах запуску застосунку)
     fun cooldownLeftMillis(nowMillis: Long = currentMillis()): Long {
         val last = lastReportMillis ?: return 0
         return (last + COOLDOWN_MILLIS - nowMillis).coerceAtLeast(0)
     }
 
-    // Користувач натиснув кнопку: кладемо позначку в чергу, потім пробуємо надіслати все, що чекає.
-    // Якщо обмеження ще діє — нову позначку не додаємо, лише оновлюємо дані
     suspend fun report(address: UserAddress, hasLight: Boolean, nowMillis: Long = currentMillis()): ReportsState {
         if (cooldownLeftMillis(nowMillis) == 0L) {
             queue.add(address, hasLight, nowMillis)
@@ -43,17 +39,15 @@ class ReportRepository(
         return refresh(address, nowMillis)
     }
 
-    // Дослати чергу й отримати свіжі лічильники черги користувача (відкриття екрана, кнопка «Оновити»)
     suspend fun refresh(address: UserAddress, nowMillis: Long = currentMillis()): ReportsState {
         val serverReachable = sendPending(nowMillis)
         val counts = if (serverReachable) loadCounts(address) else null
         return ReportsState(counts = counts, pending = queue.all().size)
     }
 
-    // Надіслати позначки з черги, від найстарішої. Повертає false, якщо сервер недоступний (решта чекає наступної спроби).
-    // Викликає й фонове завдання, тож позначки доходять, навіть якщо застосунок більше не відкривали
+    // Від найстарішої до найновішої; false — сервер недоступний. Викликається також із фонового завдання
     suspend fun sendPending(nowMillis: Long = currentMillis()): Boolean {
-        // Позначки старші за годину вже не описують поточний стан: сервер вважав би їх свіжими — викидаємо
+        // Стара позначка вже не описує поточний стан, а сервер записав би її як свіжу
         queue.removeOlderThan(nowMillis - MAX_AGE_MILLIS)
 
         for (report in queue.all()) {
@@ -62,9 +56,9 @@ class ReportRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return false  // немає мережі або сервер вимкнено — зупиняємось, позначки лишаються в черзі
+                return false
             }
-            queue.remove(report.id)  // видаляємо лише після успішного надсилання
+            queue.remove(report.id)  // лише після успішного надсилання
         }
         return true
     }
@@ -79,8 +73,8 @@ class ReportRepository(
         }
 
     companion object {
-        private const val MAX_AGE_MILLIS = 60 * 60 * 1000L  // 1 година — те саме вікно, що рахує сервер
-        const val COOLDOWN_MILLIS = 5 * 60 * 1000L          // 5 хвилин між позначками
+        private const val MAX_AGE_MILLIS = 60 * 60 * 1000L  // те саме вікно, що рахує сервер
+        const val COOLDOWN_MILLIS = 5 * 60 * 1000L
     }
 }
 

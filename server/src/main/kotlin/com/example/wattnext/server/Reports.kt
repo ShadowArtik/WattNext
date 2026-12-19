@@ -4,7 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
-// Позначка від застосунку (тіло POST /reports), наприклад {"operator":"KYIV","queue":"20.1","hasLight":false}
+// Тіло POST /reports, наприклад {"operator":"KYIV","queue":"20.1","hasLight":false}
 @Serializable
 data class ReportRequest(
     val operator: String,
@@ -12,7 +12,7 @@ data class ReportRequest(
     val hasLight: Boolean,
 )
 
-// Відповідь сервера: скільки людей черги за останню годину повідомили «Є світло» і «Немає світла»
+// Кількість позначок черги за останню годину
 @Serializable
 data class QueueReports(
     val withLight: Int,
@@ -23,20 +23,18 @@ data class QueueReports(
 fun ReportRequest.isValid(): Boolean =
     operator.matches(Regex("[A-Z_]{1,20}")) && queue.matches(Regex("\\d{1,2}\\.\\d"))
 
-// Сховище позначок. Інтерфейс потрібен, щоб тести маршрутів могли підставити просту версію в пам'яті
+// Інтерфейс — щоб тести маршрутів могли підставити версію в пам'яті
 interface ReportStorage {
     suspend fun add(report: ReportRequest)
     suspend fun lastHour(operator: String, queue: String): QueueReports
 }
 
-// Справжнє сховище — таблиця reports у PostgreSQL
 class PostgresReportStorage(private val database: Database) : ReportStorage {
 
-    // JDBC блокує потік, поки база відповідає, тому виконуємо його в Dispatchers.IO —
-    // окремому пулі потоків для очікування, щоб не гальмувати обробку інших запитів
+    // JDBC блокує потік — виконуємо в Dispatchers.IO, щоб не гальмувати інші запити
     override suspend fun add(report: ReportRequest) = withContext(Dispatchers.IO) {
         database.connect { connection ->
-            // Знаки ? — параметри: значення передаються окремо від тексту SQL, тож SQL-ін'єкція неможлива
+            // Параметри ? передаються окремо від SQL — захист від SQL-ін'єкцій
             connection.prepareStatement(
                 "INSERT INTO reports (operator, queue, has_light) VALUES (?, ?, ?)"
             ).use { statement ->
@@ -63,7 +61,7 @@ class PostgresReportStorage(private val database: Database) : ReportStorage {
                 statement.setString(1, operator)
                 statement.setString(2, queue)
                 statement.executeQuery().use { result ->
-                    result.next()  // COUNT завжди повертає рівно один рядок
+                    result.next()
                     QueueReports(
                         withLight = result.getInt("with_light"),
                         withoutLight = result.getInt("without_light"),

@@ -12,9 +12,8 @@ import com.example.wattnext.data.Reminder
 import com.example.wattnext.data.kyivDateTimeText
 import com.example.wattnext.ui.formatMinutes
 
-// Android: кожне нагадування — це «будильник» у системному AlarmManager.
-// Будильник живе в системі, тому спрацює, навіть якщо застосунок закритий і немає інтернету.
-// askPermission — як попросити дозвіл на сповіщення (це вміє лише Activity, тому функцію передає MainActivity)
+// Нагадування — будильники AlarmManager: живуть у системі, тож спрацюють без застосунку й без інтернету.
+// askPermission передає MainActivity: запитати дозвіл на сповіщення може лише Activity
 actual class ReminderScheduler(
     private val context: Context,
     private val askPermission: () -> Unit = {},
@@ -22,23 +21,19 @@ actual class ReminderScheduler(
     private val alarmManager = context.getSystemService(AlarmManager::class.java)
 
     actual fun replaceAll(reminders: List<Reminder>) {
-        // 1. Скасовуємо всі старі будильники: графік або налаштування могли змінитися
         repeat(MAX_REMINDERS) { index -> alarmManager.cancel(alarmIntent(index, text = null)) }
 
-        // 2. Без дозволу (Android 13+) сповіщення не з'являться — просимо його
         if (reminders.isNotEmpty() && !hasNotificationPermission()) askPermission()
 
-        // 3. Ставимо нові будильники; номер (index) потрібен, щоб наступного разу їх скасувати
         Log.d(TAG, "Заплановано нагадувань: ${reminders.size}")
         reminders.take(MAX_REMINDERS).forEachIndexed { index, reminder ->
             val text = "Відключення за графіком о ${formatMinutes(reminder.outageStart)}"
             setAlarm(reminder.atMillis, alarmIntent(index, text))
-            Log.d(TAG, "Нагадування: ${kyivDateTimeText(reminder.atMillis)} — $text")  // видно в Logcat
+            Log.d(TAG, "Нагадування: ${kyivDateTimeText(reminder.atMillis)} — $text")
         }
     }
 
-    // Точний будильник потребує окремого дозволу (Android 12+). Якщо його немає — ставимо звичайний:
-    // Android може трохи затримати його заради економії батареї
+    // Точний будильник потребує дозволу (Android 12+); без нього — звичайний, Android може його трохи затримати
     private fun setAlarm(atMillis: Long, intent: PendingIntent) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, intent)
@@ -47,7 +42,6 @@ actual class ReminderScheduler(
         }
     }
 
-    // PendingIntent — «відкладена дія», яку система виконає замість нас: надіслати сигнал у ReminderReceiver.
     // Будильники розрізняються номером index (requestCode)
     private fun alarmIntent(index: Int, text: String?): PendingIntent {
         val intent = Intent(context, ReminderReceiver::class.java)
@@ -66,8 +60,8 @@ actual class ReminderScheduler(
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
-        // За два дні відключень набагато менше; обмеження потрібне, щоб знати, скільки будильників скасовувати
+        // Межа, щоб знати, скільки старих будильників скасовувати (за два дні відключень значно менше)
         const val MAX_REMINDERS = 20
-        const val TAG = "WattNext"  // мітка записів у журналі (фільтр у Logcat)
+        const val TAG = "WattNext"
     }
 }

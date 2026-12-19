@@ -55,8 +55,6 @@ import wattnext.shared.generated.resources.ic_location
 import wattnext.shared.generated.resources.ic_settings
 import wattnext.shared.generated.resources.ic_stats
 
-// Чотири екрани застосунку: підпис та іконка в нижній панелі навігації.
-// Іконки — векторні файли в composeResources/drawable; Res.drawable.* генерує плагін Compose
 enum class Screen(val title: String, val icon: DrawableResource) {
     MAIN("Головна", Res.drawable.ic_home),
     ADDRESS("Адреса", Res.drawable.ic_location),
@@ -64,8 +62,7 @@ enum class Screen(val title: String, val icon: DrawableResource) {
     SETTINGS("Налаштування", Res.drawable.ic_settings),
 }
 
-// driverFactory, settingsStorage і reminderScheduler передає платформа (Android або ПК): лише вона вміє
-// створити драйвер бази, знає, де зберігати налаштування, і як ставити нагадування
+// Платформні залежності (драйвер бази, налаштування, нагадування) передає Android або ПК
 @Composable
 fun App(
     driverFactory: DatabaseDriverFactory,
@@ -73,24 +70,18 @@ fun App(
     reminderScheduler: ReminderScheduler,
     onDarkThemeChange: (Boolean) -> Unit = {},
 ) {
-    // Який екран зараз відкритий
     var currentScreen by remember { mutableStateOf(Screen.MAIN) }
 
-    // Локальна база відкривається один раз; через неї працюють сховище адреси й кеш графіка
     val database = remember { createDatabase(driverFactory) }
     val addressStorage = remember { AddressStorage(database) }
     val scheduleCache = remember { ScheduleCache(database) }
     val historyStorage = remember { HistoryStorage(database) }
 
-    // Адреса користувача: при запуску читаємо з бази; якщо там порожньо (перший запуск) — адреса за замовчуванням.
-    // Живе тут, щоб її бачили і головний екран, і екран адреси
+    // Стан живе тут, щоб не губився при переходах між екранами; перший запуск — адреса за замовчуванням
     var address by remember { mutableStateOf(addressStorage.load() ?: FakeData.address) }
 
-    // Налаштування нагадувань: при запуску читаємо зі сховища налаштувань.
-    // Живуть тут, щоб не губилися при переходах між екранами
     var reminderSettings by remember { mutableStateOf(settingsStorage.loadReminders()) }
 
-    // Обрана тема: теж зі сховища налаштувань. Перетворюємо вибір на «темна чи ні»
     var themeMode by remember { mutableStateOf(settingsStorage.loadThemeMode()) }
     val darkTheme = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -98,28 +89,26 @@ fun App(
         ThemeMode.DARK -> true
     }
 
-    // Повідомити платформу про зміну теми (Android перефарбовує значки рядка стану)
+    // Android перефарбовує значки рядка стану під тему
     LaunchedEffect(darkTheme) { onDarkThemeChange(darkTheme) }
 
-    // Останній отриманий графік (з мережі або з кешу); null — ще не завантажено
+    // Останній графік (з мережі або з кешу); null — ще не завантажено
     var lastSchedule by remember { mutableStateOf<QueueSchedule?>(null) }
 
-    // Перепланувати нагадування щоразу, коли отримано графік або змінилися налаштування
+    // Нагадування переплановуються при новому графіку або зміні налаштувань
     LaunchedEffect(lastSchedule, reminderSettings) {
         val schedule = lastSchedule ?: return@LaunchedEffect
         reminderScheduler.replaceAll(planReminders(schedule, reminderSettings))
     }
 
-    // Один HTTP-клієнт на весь застосунок: через нього ходять і запити до YASNO, і до нашого сервера позначок
+    // Один HTTP-клієнт і для YASNO, і для сервера позначок
     val httpClient = remember { createHttpClient() }
     val yasnoApi = remember { YasnoApi(httpClient) }
     val scheduleRepository = remember { ScheduleRepository(yasnoApi, scheduleCache, historyStorage) }
     val addressRepository = remember { AddressRepository(yasnoApi) }
 
-    // Позначки «Є / Немає світла»: локальна черга + наш сервер
     val reportRepository = remember { ReportRepository(ReportsApi(httpClient), ReportQueue(database)) }
 
-    // Наша тема «Спокій» (ui/Theme.kt), світла або темна; Surface заливає весь екран кольором фону теми
     WattNextTheme(darkTheme = darkTheme) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
@@ -127,7 +116,6 @@ fun App(
                     .fillMaxSize()
                     .safeContentPadding(),
             ) {
-                // Область екрана займає весь вільний простір над кнопками
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -146,7 +134,7 @@ fun App(
                             repository = addressRepository,
                             onSave = { newAddress ->
                                 address = newAddress
-                                addressStorage.save(newAddress)  // запам'ятовуємо в базі до наступного запуску
+                                addressStorage.save(newAddress)
                                 currentScreen = Screen.MAIN
                             },
                         )
@@ -155,7 +143,7 @@ fun App(
                             settings = reminderSettings,
                             onSettingsChange = { newSettings ->
                                 reminderSettings = newSettings
-                                settingsStorage.saveReminders(newSettings)  // запам'ятовуємо до наступного запуску
+                                settingsStorage.saveReminders(newSettings)
                             },
                             themeMode = themeMode,
                             onThemeModeChange = { newMode ->
@@ -166,8 +154,7 @@ fun App(
                     }
                 }
 
-                // Нижня панель навігації Material 3: іконка + підпис для кожного екрана.
-                // windowInsets = 0 — відступ від системних кнопок Android уже дає safeContentPadding вище
+                // windowInsets = 0: відступ від системних кнопок Android уже дає safeContentPadding вище
                 NavigationBar(windowInsets = WindowInsets(0)) {
                     Screen.entries.forEach { screen ->
                         NavigationBarItem(

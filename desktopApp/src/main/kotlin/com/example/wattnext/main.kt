@@ -11,9 +11,8 @@ fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
         title = "WattNext",
-        icon = appIcon(),  // бірюзова блискавка в заголовку вікна та на панелі задач
+        icon = appIcon(),
     ) {
-        // На ПК нічого передавати не треба: файли бази й налаштувань лежать у домашній папці
         App(DatabaseDriverFactory(), SettingsStorage(), ReminderScheduler())
     }
 }

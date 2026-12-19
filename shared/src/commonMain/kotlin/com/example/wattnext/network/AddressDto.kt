@@ -2,18 +2,14 @@ package com.example.wattnext.network
 
 import kotlinx.serialization.Serializable
 
-// DTO для пошуку черги за адресою.
-//
-// Міста, вулиці та будинки YASNO повертає однаково — списком пар «номер + назва»:
-//   [ { "id": 911, "value": "вул. Хрещатик" }, ... ]
-// Тому для всіх трьох списків достатньо одного класу.
+// Міста, вулиці й будинки YASNO повертає однаково: [{ "id": 911, "value": "вул. Хрещатик" }, ...]
 @Serializable
 data class AddressItemDto(
     val id: Int,
     val value: String,
 )
 
-// Відповідь на запит черги для будинку: { "group": 20, "subgroup": 1 }  ->  черга "20.1"
+// { "group": 20, "subgroup": 1 } -> черга "20.1"
 @Serializable
 data class GroupDto(
     val group: Int,

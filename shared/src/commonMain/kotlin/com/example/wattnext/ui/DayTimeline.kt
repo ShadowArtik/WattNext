@@ -23,14 +23,12 @@ import androidx.compose.ui.unit.sp
 import com.example.wattnext.data.DaySchedule
 import com.example.wattnext.data.SlotType
 
-// Колір відрізка шкали залежно від його типу
 fun slotColor(type: SlotType): Color = when (type) {
-    SlotType.ON -> Color(0xFF23885A)     // зелений — світло є (м'якший, під тему «Спокій»)
-    SlotType.OFF -> Color(0xFFC9433F)    // червоний — відключення
-    SlotType.MAYBE -> Color(0xFFE0A100)  // жовтий — можливе відключення
+    SlotType.ON -> Color(0xFF23885A)     // м'якший зелений під тему «Спокій»
+    SlotType.OFF -> Color(0xFFC9433F)
+    SlotType.MAYBE -> Color(0xFFE0A100)
 }
 
-// Текстовий підпис відрізка
 fun slotLabel(type: SlotType): String = when (type) {
     SlotType.ON -> "світло є"
     SlotType.OFF -> "відключення"
@@ -55,12 +53,10 @@ fun timeLeftText(minutes: Int): String {
     }
 }
 
-// Шкала доби: одна смуга на 24 години, ширина кожного відрізка пропорційна його тривалості.
-// nowMinute — поточна хвилина доби: на шкалі малюється риска «зараз» (null — без риски, наприклад для завтра)
+// Смуга на 24 години; nowMinute — риска «зараз» (null — без риски, наприклад для завтра)
 @Composable
 fun DayTimeline(day: DaySchedule, modifier: Modifier = Modifier, nowMinute: Int? = null) {
     Column(modifier = modifier) {
-        // Box накладає риску «зараз» поверх смуги
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -82,8 +78,7 @@ fun DayTimeline(day: DaySchedule, modifier: Modifier = Modifier, nowMinute: Int?
             }
 
             if (nowMinute != null) {
-                // Невидимий блок завширшки «частка доби, що минула»; риска стоїть біля його правого краю.
-                // Так не треба вимірювати ширину шкали в пікселях
+                // Риска біля правого краю блоку завширшки «частка доби» — без вимірювання ширини в пікселях
                 val passed = (nowMinute / 1440f).coerceIn(0.01f, 1f)
                 Box(
                     modifier = Modifier
@@ -101,7 +96,6 @@ fun DayTimeline(day: DaySchedule, modifier: Modifier = Modifier, nowMinute: Int?
             }
         }
 
-        // Підписи годин під шкалою
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

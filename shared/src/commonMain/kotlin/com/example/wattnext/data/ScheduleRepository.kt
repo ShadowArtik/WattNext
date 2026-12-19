@@ -6,16 +6,12 @@ import com.example.wattnext.network.SlotDto
 import com.example.wattnext.network.YasnoApi
 import kotlin.coroutines.cancellation.CancellationException
 
-// Репозиторій — єдине місце, звідки екрани беруть графіки.
-// Екран не знає, звідки дані: з мережі чи з локальної бази (кешу).
+// Єдине джерело графіків для екранів: мережа, а без неї — кеш
 class ScheduleRepository(
     private val api: YasnoApi,
     private val cache: ScheduleCache,
     private val history: HistoryStorage,
 ) {
-    // Графік черги користувача на сьогодні й завтра.
-    // Спершу пробуємо мережу: свіжий графік зберігаємо в кеш і записуємо в історію для статистики;
-    // якщо мережа недоступна — віддаємо збережений графік з позначкою fromCache
     suspend fun loadSchedule(address: UserAddress): QueueSchedule {
         return try {
             val fresh = loadFromNetwork(address)
@@ -25,7 +21,7 @@ class ScheduleRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val cached = cache.load(address) ?: throw e  // кешу немає — повідомляємо про помилку, як раніше
+            val cached = cache.load(address) ?: throw e
             cached.copy(fromCache = true)
         }
     }
@@ -36,8 +32,6 @@ class ScheduleRepository(
         return group.toQueueSchedule()
     }
 }
-
-// Перетворення DTO (формат YASNO) у модель застосунку
 
 internal fun GroupScheduleDto.toQueueSchedule() = QueueSchedule(
     today = today.toDaySchedule(),
@@ -56,9 +50,9 @@ internal fun SlotDto.toOutageSlot() = OutageSlot(
     start = start,
     end = end,
     type = when (type) {
-        "Definite" -> SlotType.OFF     // точно відключення
-        "NotPlanned" -> SlotType.ON    // відключення не заплановано
-        else -> SlotType.MAYBE         // будь-який інший тип вважаємо можливим відключенням
+        "Definite" -> SlotType.OFF
+        "NotPlanned" -> SlotType.ON
+        else -> SlotType.MAYBE         // інші типи — можливе відключення
     },
 )
 

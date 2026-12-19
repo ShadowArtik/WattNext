@@ -6,14 +6,14 @@ import com.example.wattnext.db.WattNextDatabase
 import java.io.File
 import java.util.Properties
 
-// ПК: база — звичайний файл у домашній папці користувача, наприклад C:\Users\<ім'я>\.wattnext\wattnext.db
+// ПК: база — файл C:\Users\<ім'я>\.wattnext\wattnext.db
 actual class DatabaseDriverFactory {
     actual fun createDriver(): SqlDriver {
         val folder = File(System.getProperty("user.home"), ".wattnext")
-        folder.mkdirs()  // створити папку, якщо її ще немає
+        folder.mkdirs()
         val file = File(folder, "wattnext.db")
 
-        // Передаємо Schema: якщо файл новий, драйвер сам створить у ньому таблиці
+        // Для нового файлу драйвер сам створить таблиці за Schema
         return JdbcSqliteDriver("jdbc:sqlite:${file.absolutePath}", Properties(), WattNextDatabase.Schema)
     }
 }

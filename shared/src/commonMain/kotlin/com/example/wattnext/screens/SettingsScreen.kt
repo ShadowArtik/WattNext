@@ -21,17 +21,15 @@ import androidx.compose.ui.unit.dp
 import com.example.wattnext.data.ReminderSettings
 import com.example.wattnext.data.ThemeMode
 
-// Варіанти часу попередження, хвилини
+// Час попередження, хвилини
 private val reminderOptions = listOf(15, 30, 60)
 
-// Варіанти теми та їхні підписи
 private val themeOptions = listOf(
     ThemeMode.SYSTEM to "Як у системі",
     ThemeMode.LIGHT to "Світла",
     ThemeMode.DARK to "Темна",
 )
 
-// Екран налаштувань: нагадування (увімкнення й час попередження) та тема оформлення
 @Composable
 fun SettingsScreen(
     settings: ReminderSettings,
@@ -47,7 +45,6 @@ fun SettingsScreen(
     ) {
         Text("Налаштування", style = MaterialTheme.typography.titleLarge)
 
-        // Перемикач нагадувань
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -60,7 +57,6 @@ fun SettingsScreen(
             )
         }
 
-        // Час попередження показуємо, лише коли нагадування увімкнені
         if (settings.enabled) {
             Text("Попереджати за", style = MaterialTheme.typography.titleSmall)
             Column(modifier = Modifier.selectableGroup()) {
@@ -86,7 +82,6 @@ fun SettingsScreen(
             )
         }
 
-        // Вибір теми: той самий прийом із RadioButton, що й для часу попередження
         Text("Тема оформлення", style = MaterialTheme.typography.titleSmall)
         Column(modifier = Modifier.selectableGroup()) {
             themeOptions.forEach { (mode, title) ->

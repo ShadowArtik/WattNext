@@ -2,7 +2,6 @@ package com.example.wattnext.data
 
 import android.content.Context
 
-// Android: SharedPreferences — стандартне сховище налаштувань (невеликий XML-файл у папці застосунку)
 actual class SettingsStorage(context: Context) {
 
     private val prefs = context.getSharedPreferences("wattnext_settings", Context.MODE_PRIVATE)
@@ -19,10 +18,9 @@ actual class SettingsStorage(context: Context) {
         prefs.edit()
             .putBoolean(KEY_ENABLED, settings.enabled)
             .putInt(KEY_MINUTES, settings.minutesBefore)
-            .apply()  // записує у фоні, не гальмуючи інтерфейс
+            .apply()
     }
 
-    // Тему зберігаємо як назву елемента enum: "SYSTEM", "LIGHT" або "DARK"
     actual fun loadThemeMode(): ThemeMode = themeModeFromName(prefs.getString(KEY_THEME, null))
 
     actual fun saveThemeMode(mode: ThemeMode) {

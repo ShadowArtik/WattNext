@@ -16,8 +16,7 @@ import com.example.wattnext.reminders.ScheduleRefreshWorker
 
 class MainActivity : ComponentActivity() {
 
-    // Системне вікно «Дозволити сповіщення?». Відповідь окремо не обробляємо:
-    // без дозволу Android просто не показуватиме нагадування
+    // Відповідь не обробляємо: без дозволу Android просто не показуватиме нагадування
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -25,20 +24,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        // На Android драйверу бази, сховищу налаштувань і планувальнику потрібен Context застосунку
         val driverFactory = DatabaseDriverFactory(applicationContext)
         val settingsStorage = SettingsStorage(applicationContext)
         val reminderScheduler = ReminderScheduler(
             context = applicationContext,
             askPermission = {
-                // Дозвіл на сповіщення запитується лише з Android 13; на старіших він є автоматично
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             },
         )
 
-        // Фонове оновлення графіка й нагадувань (раз на 30 хв, навіть коли застосунок закритий)
+        // Фонове оновлення графіка й нагадувань, навіть коли застосунок закритий
         ScheduleRefreshWorker.start(applicationContext)
 
         setContent {
@@ -46,8 +43,7 @@ class MainActivity : ComponentActivity() {
                 driverFactory = driverFactory,
                 settingsStorage = settingsStorage,
                 reminderScheduler = reminderScheduler,
-                // Рядок стану прозорий, тож колір його значків (годинник, батарея) має відповідати темі застосунку,
-                // а не системі: у темній темі — світлі значки, у світлій — темні
+                // Рядок стану прозорий: колір його значків має йти за темою застосунку, а не системи
                 onDarkThemeChange = { dark ->
                     val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)

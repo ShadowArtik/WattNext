@@ -8,10 +8,9 @@ import kotlinx.datetime.minus
 // Історія для статистики: для кожної черги й дати — скільки хвилин без світла за графіком
 class HistoryStorage(database: WattNextDatabase) {
 
-    // Згенеровані SQLDelight функції запитів із файлу DayHistory.sq
     private val queries = database.dayHistoryQueries
 
-    // Записати дні свіжого графіка. Дні без опублікованого графіка пропускаємо — про них ще нічого не відомо
+    // Дні без опублікованого графіка пропускаємо — про них ще нічого не відомо
     fun record(address: UserAddress, schedule: QueueSchedule) {
         queries.transaction {
             listOf(schedule.today, schedule.tomorrow)
@@ -27,23 +26,21 @@ class HistoryStorage(database: WattNextDatabase) {
         }
     }
 
-    // Хвилини без світла за потрібні дати: словник «дата -> хвилини».
-    // Дат, про які немає даних, у словнику не буде
+    // Дат без даних у словнику не буде
     fun minutesOff(address: UserAddress, dates: List<String>): Map<String, Int> =
         queries.selectHistory(address.operator.name, address.queue, dates)
             .executeAsList()
             .associate { row -> row.date to row.minutesOff.toInt() }
 
-    // Статистика за 7 днів, що закінчуються сьогоднішнім днем (від найстаршого до сьогодні)
+    // 7 днів до сьогодні включно, від найстаршого
     fun lastWeek(address: UserAddress, today: LocalDate): List<DayStat> {
-        // 6 днів тому, 5 днів тому, … 0 днів тому (сьогодні)
         val days = (6 downTo 0).map { daysAgo -> today.minus(daysAgo, DateTimeUnit.DAY) }
         val minutes = minutesOff(address, days.map { it.dateText() })
 
         return days.map { day ->
             DayStat(
                 label = "${day.weekdayShort()} ${day.dateText().take(2)}",  // "Вт 08"
-                hoursOff = minutes[day.dateText()]?.let { it / 60.0 },     // хвилини -> години; немає даних -> null
+                hoursOff = minutes[day.dateText()]?.let { it / 60.0 },     // null — немає даних
             )
         }
     }

@@ -41,13 +41,11 @@ import com.example.wattnext.data.kyivNow
 import com.example.wattnext.ui.slotColor
 import kotlin.math.roundToInt
 
-// Екран статистики: підсумкові картки та діаграма годин без світла за тиждень (з історії в базі)
+// Статистика за тиждень з історії графіків у базі
 @Composable
 fun StatsScreen(address: UserAddress, history: HistoryStorage) {
-    // Читаємо базу один раз при відкритті екрана (і заново, якщо змінилася адреса)
     val week = remember(address) { history.lastWeek(address, kyivNow().date) }
 
-    // Дні, за які є дані
     val known = week.mapNotNull { it.hoursOff }
     val today = week.last().hoursOff
 
@@ -63,20 +61,17 @@ fun StatsScreen(address: UserAddress, history: HistoryStorage) {
         if (known.isEmpty()) {
             Text("Ще немає даних. Статистика збирається щодня, коли застосунок отримує графік з інтернету.")
         } else {
-            // Сьогоднішня доба у вигляді кільця
             TodayCard(today)
 
             Text("Години без світла за останні 7 днів", style = MaterialTheme.typography.titleSmall)
             WeekChart(week)
             ChartLegend()
 
-            // Факти тижня — лише по днях, за які є дані
             WeekFacts(week)
         }
     }
 }
 
-// Картка «Сьогодні»: кільце доби та підписи, скільки годин без світла і скільки без відключень
 @Composable
 private fun TodayCard(hoursOff: Double?) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -99,8 +94,7 @@ private fun TodayCard(hoursOff: Double?) {
     }
 }
 
-// Кільце доби: коло — це 24 години. Червона дуга — години без світла, зелена — решта доби.
-// Малюємо самі на Canvas — «полотні», де можна рисувати лінії, дуги, фігури
+// Коло = 24 години: червона дуга — без світла, зелена — решта доби
 @Composable
 private fun TodayRing(hoursOff: Double?) {
     // Кольори беремо тут: усередині Canvas не можна звертатися до MaterialTheme (це не @Composable)
@@ -110,12 +104,11 @@ private fun TodayRing(hoursOff: Double?) {
 
     Box(modifier = Modifier.size(112.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = 14.dp.toPx()                                    // товщина кільця в пікселях
-            val topLeft = Offset(stroke / 2, stroke / 2)                 // відступ, щоб лінія не вилазила за край
+            val stroke = 14.dp.toPx()
+            val topLeft = Offset(stroke / 2, stroke / 2)                 // щоб лінія не вилазила за край
             val arcSize = Size(size.width - stroke, size.height - stroke)
 
             if (hoursOff == null) {
-                // Даних немає — просто сіре коло
                 drawArc(emptyColor, startAngle = 0f, sweepAngle = 360f, useCenter = false,
                     topLeft = topLeft, size = arcSize, style = Stroke(stroke))
             } else {
@@ -128,7 +121,6 @@ private fun TodayRing(hoursOff: Double?) {
             }
         }
 
-        // Число в центрі кільця
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(hoursOff?.let { formatHours(it) } ?: "—", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("год", style = MaterialTheme.typography.bodySmall)
@@ -136,7 +128,6 @@ private fun TodayRing(hoursOff: Double?) {
     }
 }
 
-// Рядок легенди: кольорова крапка та підпис (small — дрібніший, для легенди діаграми)
 @Composable
 private fun LegendRow(color: Color, text: String, small: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -146,16 +137,14 @@ private fun LegendRow(color: Color, text: String, small: Boolean = false) {
     }
 }
 
-// Колір стовпчика за «важкістю» дня: до 4 год — зелений, 4–10 год — жовтий, понад 10 — червоний.
-// Кольори ті самі, що на шкалі доби, тож зелений скрізь означає «добре», червоний — «погано»
+// Кольори ті самі, що на шкалі доби: зелений скрізь означає «добре», червоний — «погано»
 private fun severityColor(hours: Double): Color = when {
     hours < 4 -> slotColor(SlotType.ON)
     hours < 10 -> slotColor(SlotType.MAYBE)
     else -> slotColor(SlotType.OFF)
 }
 
-// Стовпчикова діаграма тижня: висота пропорційна годинам без світла (24 год = повна висота).
-// Позаду — пунктирні лінії сітки на рівні 12 і 24 годин
+// Висота стовпчика пропорційна годинам без світла: 24 год = повна висота
 @Composable
 private fun WeekChart(week: List<DayStat>) {
     val maxBarHeight = 160.dp
@@ -164,7 +153,6 @@ private fun WeekChart(week: List<DayStat>) {
     val ghostColor = MaterialTheme.colorScheme.surfaceVariant
 
     Column {
-        // Область стовпчиків; drawBehind малює лінії сітки під стовпчиками
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -176,7 +164,6 @@ private fun WeekChart(week: List<DayStat>) {
                     listOf(top, middle).forEach { y ->
                         drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx(), pathEffect = dash)
                     }
-                    // Суцільна лінія основи
                     drawLine(gridColor, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
                 },
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -189,7 +176,7 @@ private fun WeekChart(week: List<DayStat>) {
                 ) {
                     val hours = day.hoursOff
                     if (hours == null) {
-                        // Немає даних — блідий сірий стовпчик-«привид», щоб діаграма не виглядала порожньою
+                        // Стовпчик-«привид», щоб діаграма без даних не виглядала порожньою
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -209,7 +196,6 @@ private fun WeekChart(week: List<DayStat>) {
             }
         }
 
-        // Підписи днів; останній день — сьогодні, виділяємо його кольором теми
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -232,7 +218,6 @@ private fun WeekChart(week: List<DayStat>) {
     }
 }
 
-// Легенда кольорів під діаграмою
 @Composable
 private fun ChartLegend() {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -243,7 +228,6 @@ private fun ChartLegend() {
     }
 }
 
-// Факти тижня: найважчий день, найлегший і середнє. Рахуємо лише дні з даними
 @Composable
 private fun WeekFacts(week: List<DayStat>) {
     val known = week.filter { it.hoursOff != null }
@@ -267,7 +251,6 @@ private fun WeekFacts(week: List<DayStat>) {
     )
 }
 
-// Картка факту: кольорова смужка-позначка, назва й значення
 @Composable
 private fun FactCard(title: String, value: String, accent: Color, modifier: Modifier = Modifier) {
     Card(modifier = modifier) {

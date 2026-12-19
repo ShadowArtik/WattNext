@@ -3,16 +3,13 @@ package com.example.wattnext.data
 import com.example.wattnext.db.CachedDay
 import com.example.wattnext.db.WattNextDatabase
 
-// Кеш графіка в локальній базі: останній успішно завантажений графік на сьогодні й завтра.
-// Зберігається лише один графік — для тієї адреси, яку завантажували останньою
+// Останній успішно завантажений графік; зберігається лише для останньої адреси
 class ScheduleCache(database: WattNextDatabase) {
 
-    // Згенеровані SQLDelight функції запитів із файлу CachedSchedule.sq
     private val queries = database.cachedScheduleQueries
 
-    // Зберегти графік, замінивши попередній. savedAtMillis — коли графік отримано з мережі
+    // savedAtMillis — коли графік отримано з мережі
     fun save(address: UserAddress, schedule: QueueSchedule, savedAtMillis: Long = currentMillis()) {
-        // Транзакція: усі команди виконуються як одна — або всі, або жодна
         queries.transaction {
             queries.clearSlots()
             queries.clearDays()
@@ -21,19 +18,19 @@ class ScheduleCache(database: WattNextDatabase) {
         }
     }
 
-    // Прочитати збережений графік; null — кешу немає або він для іншої адреси
+    // null — кешу немає або він для іншої адреси
     fun load(address: UserAddress): QueueSchedule? {
         val days = queries.selectDays().executeAsList()
         if (days.size != 2) return null
 
-        // Кеш іншої черги нам не підходить: показати чужий графік гірше, ніж нічого
+        // Показати чужий графік гірше, ніж нічого
         val sameAddress = days.all { it.operatorName == address.operator.name && it.queue == address.queue }
         if (!sameAddress) return null
 
         return QueueSchedule(
             today = loadDay(days[0]),
             tomorrow = loadDay(days[1]),
-            updatedAtMillis = days[0].savedAt.takeIf { it > 0 },  // 0 — збережено до появи цього поля, час невідомий
+            updatedAtMillis = days[0].savedAt.takeIf { it > 0 },  // 0 — збережено до появи цього поля
         )
     }
 

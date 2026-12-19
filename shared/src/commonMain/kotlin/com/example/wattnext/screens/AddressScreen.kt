@@ -41,20 +41,19 @@ import com.example.wattnext.data.UserAddress
 import kotlinx.coroutines.delay
 import kotlin.coroutines.cancellation.CancellationException
 
-// Регіони, які підтримує застосунок
 private val regions = listOf("м. Київ", "Дніпропетровська область")
 
-// Оператори Дніпропетровщини (у Києві оператор один)
+// У Києві оператор один
 private val dniproOperators = listOf(Operator.DNIPRO_DTEK, Operator.DNIPRO_CEK)
 
-// Черги кожного оператора (перевірено за відповідями YASNO)
+// Перевірено за відповідями YASNO
 private fun queuesOf(operator: Operator): List<String> = when (operator) {
-    Operator.KYIV -> (1..60).map { "$it.1" }                               // 1.1 … 60.1
-    Operator.DNIPRO_DTEK -> (1..18).map { "$it.1" }                        // 1.1 … 18.1
-    Operator.DNIPRO_CEK -> (1..6).flatMap { listOf("$it.1", "$it.2") }     // 1.1, 1.2 … 6.2
+    Operator.KYIV -> (1..60).map { "$it.1" }
+    Operator.DNIPRO_DTEK -> (1..18).map { "$it.1" }
+    Operator.DNIPRO_CEK -> (1..6).flatMap { listOf("$it.1", "$it.2") }
 }
 
-// Екран «Моя адреса»: пошук черги за адресою через API або ручний вибір черги
+// Пошук черги за адресою через API або ручний вибір черги
 @Composable
 fun AddressScreen(
     repository: AddressRepository,
@@ -63,16 +62,13 @@ fun AddressScreen(
     var region by remember { mutableStateOf(regions[0]) }
     var manualMode by remember { mutableStateOf(false) }
 
-    // Пошук за адресою: вибрані місто, вулиця, будинок (null — ще не вибрано)
     var city by remember { mutableStateOf<AddressChoice?>(null) }
     var street by remember { mutableStateOf<AddressChoice?>(null) }
     var house by remember { mutableStateOf<AddressChoice?>(null) }
 
-    // Результат пошуку черги та повідомлення («Шукаємо…» або помилка)
     var found by remember { mutableStateOf<FoundQueue?>(null) }
     var findMessage by remember { mutableStateOf<String?>(null) }
 
-    // Ручний вибір: оператор (лише для Дніпропетровщини) і черга
     var operator by remember { mutableStateOf(dniproOperators[0]) }
     var manualQueue by remember { mutableStateOf(queuesOf(Operator.KYIV).first()) }
     var queueMenuOpen by remember { mutableStateOf(false) }
@@ -81,7 +77,6 @@ fun AddressScreen(
     val regionOperators = if (isDnipro) dniproOperators else listOf(Operator.KYIV)
     val manualOperator = if (isDnipro) operator else Operator.KYIV
 
-    // Щойно вибрано будинок — запитуємо його чергу
     LaunchedEffect(house) {
         found = null
         findMessage = null
@@ -107,7 +102,6 @@ fun AddressScreen(
     ) {
         Text("Моя адреса", style = MaterialTheme.typography.titleLarge)
 
-        // Вибір регіону; при зміні регіону скидаємо все вибране раніше
         Text("Регіон", style = MaterialTheme.typography.titleSmall)
         Column(modifier = Modifier.selectableGroup()) {
             regions.forEach { option ->
@@ -122,7 +116,6 @@ fun AddressScreen(
             }
         }
 
-        // Перемикач режиму: за адресою або вручну
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -135,7 +128,6 @@ fun AddressScreen(
         if (!manualMode) {
             // key(region): при зміні регіону поля нижче створюються заново — порожніми
             key(region) {
-                // Місто — лише для Дніпропетровщини
                 if (isDnipro) {
                     AddressField(
                         label = "Місто",
@@ -149,7 +141,6 @@ fun AddressScreen(
                     )
                 }
 
-                // Вулиця — у Києві одразу, на Дніпропетровщині після вибору міста
                 if (!isDnipro || city != null) {
                     val selectedCity = city
                     key(selectedCity) {
@@ -165,7 +156,6 @@ fun AddressScreen(
                     }
                 }
 
-                // Будинок — після вибору вулиці
                 val selectedStreet = street
                 if (selectedStreet != null) {
                     key(selectedStreet) {
@@ -179,7 +169,6 @@ fun AddressScreen(
                 }
             }
 
-            // Результат пошуку черги
             findMessage?.let { Text(it) }
             found?.let { result ->
                 Text("Ваша черга: ${result.queue}", style = MaterialTheme.typography.titleMedium)
@@ -188,7 +177,6 @@ fun AddressScreen(
                 }
             }
         } else {
-            // Ручний вибір: для Дніпропетровщини спершу оператор
             if (isDnipro) {
                 Text("Оператор", style = MaterialTheme.typography.titleSmall)
                 Text("Вказано у вашому рахунку за електроенергію", style = MaterialTheme.typography.bodySmall)
@@ -202,7 +190,6 @@ fun AddressScreen(
                 }
             }
 
-            // Список черг вибраного оператора у випадному меню
             Text("Черга", style = MaterialTheme.typography.titleSmall)
             Box {
                 OutlinedButton(onClick = { queueMenuOpen = true }) {
@@ -225,7 +212,6 @@ fun AddressScreen(
             }
         }
 
-        // Збереження: передаємо адресу в App, і він повертає нас на головний екран
         Button(
             onClick = {
                 if (manualMode) {
@@ -246,7 +232,7 @@ fun AddressScreen(
     }
 }
 
-// Поле введення з підказками: користувач друкує, через паузу йде запит, і з'являється список варіантів
+// Поле з підказками: запит іде після паузи в друкуванні
 @Composable
 private fun AddressField(
     label: String,
@@ -259,14 +245,13 @@ private fun AddressField(
     var suggestions by remember { mutableStateOf<List<AddressChoice>>(emptyList()) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    // Перезапускається після кожної зміни тексту; попередній запуск при цьому скасовується
     LaunchedEffect(text) {
         suggestions = emptyList()
         message = null
         val query = text.trim()
         if (chosen || query.length < minLength) return@LaunchedEffect
 
-        // Пауза: якщо користувач друкує далі, цей запуск скасується і запит не піде
+        // Якщо користувач друкує далі, цей запуск скасується і запит не піде
         delay(400)
         message = "Пошук…"
         try {
@@ -314,7 +299,6 @@ private fun AddressField(
     }
 }
 
-// Рядок із радіокнопкою: натискання на весь рядок вибирає варіант
 @Composable
 private fun RadioOption(text: String, selected: Boolean, onClick: () -> Unit) {
     Row(

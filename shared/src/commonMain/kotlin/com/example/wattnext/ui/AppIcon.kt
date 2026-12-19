@@ -6,7 +6,6 @@ import org.jetbrains.compose.resources.painterResource
 import wattnext.shared.generated.resources.Res
 import wattnext.shared.generated.resources.ic_app
 
-// Іконка застосунку для вікна на ПК. Ресурси (Res) доступні лише всередині модуля shared,
-// тому desktopApp отримує іконку через цю функцію
+// Іконка вікна на ПК: Res доступний лише всередині модуля shared, тому desktopApp бере її звідси
 @Composable
 fun appIcon(): Painter = painterResource(Res.drawable.ic_app)

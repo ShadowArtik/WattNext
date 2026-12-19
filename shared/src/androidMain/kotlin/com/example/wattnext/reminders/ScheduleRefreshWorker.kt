@@ -24,35 +24,32 @@ import com.example.wattnext.network.createHttpClient
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
-// Фонове завдання: періодично (навіть коли застосунок закритий) оновлює графік і перепланує нагадування.
-// Так нагадування з'являються для нових відключень і відновлюються після перезавантаження телефона
+// Фонове завдання: оновлює графік, перепланує нагадування (і після перезавантаження телефона), досилає позначки
 class ScheduleRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        // Застосунок може бути закритий, тож усе потрібне створюємо тут самі, а в кінці закриваємо
+        // Застосунок може бути закритий — залежності створюємо й закриваємо тут
         val driver = DatabaseDriverFactory(applicationContext).createDriver()
         val httpClient = createHttpClient()
         try {
             val database = WattNextDatabase(driver)
-            val address = AddressStorage(database).load() ?: FakeData.address  // як у App
+            val address = AddressStorage(database).load() ?: FakeData.address
             val settings = SettingsStorage(applicationContext).loadReminders()
             val repository = ScheduleRepository(YasnoApi(httpClient), ScheduleCache(database), HistoryStorage(database))
 
-            // Як на головному екрані: спершу мережа, без інтернету — графік із кешу
             val schedule = repository.loadSchedule(address)
             val reminders = planReminders(schedule, settings)
             ReminderScheduler(applicationContext).replaceAll(reminders)
 
             Log.d(TAG, "Графік оновлено (з кешу: ${schedule.fromCache}), нагадувань заплановано: ${reminders.size}")
 
-            // Заодно дослати позначки «Є / Немає світла», які не пішли без інтернету (навіть якщо застосунок не відкривали)
             val reportQueue = ReportQueue(database)
             val sent = ReportRepository(ReportsApi(httpClient), reportQueue).sendPending()
             Log.d(TAG, "Позначки: ${if (sent) "черга надіслана" else "сервер недоступний"}, чекають: ${reportQueue.all().size}")
         } catch (e: CancellationException) {
-            throw e  // систему попросили зупинити завдання — це не помилка
+            throw e
         } catch (e: Exception) {
-            // Ні мережі, ні кешу — нічого не міняємо, спробуємо в наступний запуск
+            // Ні мережі, ні кешу — нічого не міняємо до наступного запуску
             Log.d(TAG, "Не вдалося оновити графік: ${e.message}")
         } finally {
             httpClient.close()
@@ -65,7 +62,7 @@ class ScheduleRefreshWorker(context: Context, params: WorkerParameters) : Corout
         private const val TAG = "WattNext"
         private const val WORK_NAME = "schedule_refresh"
 
-        // Зареєструвати періодичне завдання (кожні 30 хв). KEEP — якщо воно вже є, не створювати повторно
+        // KEEP — якщо завдання вже зареєстроване, не створювати повторно
         fun start(context: Context) {
             val request = PeriodicWorkRequestBuilder<ScheduleRefreshWorker>(30, TimeUnit.MINUTES).build()
             WorkManager.getInstance(context)

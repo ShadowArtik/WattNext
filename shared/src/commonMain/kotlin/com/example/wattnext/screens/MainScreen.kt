@@ -68,15 +68,13 @@ import wattnext.shared.generated.resources.Res
 import wattnext.shared.generated.resources.ic_power_off
 import wattnext.shared.generated.resources.ic_power_on
 
-// Три можливі стани завантаження графіка
 private sealed interface ScheduleState {
-    data object Loading : ScheduleState                              // запит виконується
-    data class Error(val message: String) : ScheduleState            // запит завершився помилкою
-    data class Success(val schedule: QueueSchedule) : ScheduleState  // графік отримано
+    data object Loading : ScheduleState
+    data class Error(val message: String) : ScheduleState
+    data class Success(val schedule: QueueSchedule) : ScheduleState
 }
 
-// Головний екран: адреса, поточний стан, графік на сьогодні й завтра, кнопки позначок.
-// onScheduleLoaded — повідомити App, що графік отримано (з нього плануються нагадування)
+// onScheduleLoaded: з отриманого графіка App планує нагадування
 @Composable
 fun MainScreen(
     address: UserAddress,
@@ -86,14 +84,13 @@ fun MainScreen(
 ) {
     var state by remember { mutableStateOf<ScheduleState>(ScheduleState.Loading) }
 
-    // Позначки черги: лічильники за годину та скільки позначок чекає на надсилання; null — ще завантажуються
+    // null — ще завантажуються
     var reports by remember(address) { mutableStateOf<ReportsState?>(null) }
-    var sending by remember { mutableStateOf(false) }  // поки true — кнопки неактивні, щоб не натиснути двічі
+    var sending by remember { mutableStateOf(false) }  // захист від подвійного натискання
 
-    // Коли лічильники востаннє вдалося отримати з сервера ("14:32"); null — ще жодного разу
     var reportsTime by remember(address) { mutableStateOf<String?>(null) }
 
-    // Показати свіжий стан позначок. Час оновлення запам'ятовуємо лише тоді, коли сервер відповів
+    // Час оновлення запам'ятовуємо лише тоді, коли сервер відповів
     fun showReports(newReports: ReportsState) {
         reports = newReports
         if (newReports.counts != null) {
@@ -101,14 +98,11 @@ fun MainScreen(
         }
     }
 
-    // Область корутин екрана: потрібна, щоб запустити надсилання з обробника натискання (onClick не є suspend)
     val scope = rememberCoroutineScope()
 
-    // Скільки ще чекати до наступної позначки (мс); 0 — кнопки активні.
-    // Початкове значення беремо з репозиторію: він живе в App, тож обмеження зберігається при переході між екранами
+    // Беремо з репозиторію: він живе в App, тож обмеження зберігається при переході між екранами
     var cooldownLeft by remember { mutableStateOf(reportRepository.cooldownLeftMillis()) }
 
-    // Поки обмеження діє — раз на секунду оновлюємо зворотний відлік
     LaunchedEffect(cooldownLeft > 0) {
         while (cooldownLeft > 0) {
             delay(1_000)
@@ -116,7 +110,6 @@ fun MainScreen(
         }
     }
 
-    // Натискання «Є світло» / «Немає світла»
     fun sendReport(hasLight: Boolean) {
         scope.launch {
             sending = true
@@ -126,9 +119,7 @@ fun MainScreen(
         }
     }
 
-    // При відкритті екрана (і зміні адреси): дослати чергу й отримати лічильники,
-    // а далі повторювати щохвилини, поки екран відкритий. Сервер рахує позначки лише за останню годину,
-    // тож старі самі зникають із лічильника, а нові від інших людей з'являються без натискань
+    // Щохвилини: сервер рахує лише останню годину, тож лічильник змінюється й без натискань
     LaunchedEffect(address) {
         while (true) {
             showReports(reportRepository.refresh(address))
@@ -136,11 +127,9 @@ fun MainScreen(
         }
     }
 
-    // Лічильник для кнопки «Спробувати ще раз»: його зміна перезапускає завантаження
+    // Зміна reloadKey перезапускає завантаження графіка
     var reloadKey by remember { mutableStateOf(0) }
 
-    // Завантаження у фоні (корутина). Запускається при відкритті екрана,
-    // а також щоразу, коли змінюється адреса або reloadKey
     LaunchedEffect(address, reloadKey) {
         state = ScheduleState.Loading
         state = try {
@@ -148,24 +137,23 @@ fun MainScreen(
             onScheduleLoaded(schedule)
             ScheduleState.Success(schedule)
         } catch (e: CancellationException) {
-            throw e  // завантаження скасовано (наприклад, екран закрили) — це не помилка
+            throw e  // скасування (екран закрили) — не помилка
         } catch (e: Exception) {
             ScheduleState.Error(e.message ?: e.toString())
         }
     }
 
-    // F-02: поки на екрані збережений графік (немає мережі) — кожні 15 секунд тихо пробуємо завантажити свіжий.
-    // Щойно інтернет з'явиться, графік і позначки оновляться самі, без натискань
+    // F-02: поки показано збережений графік, кожні 15 с тихо пробуємо завантажити свіжий
     val showingCache = (state as? ScheduleState.Success)?.schedule?.fromCache == true
     LaunchedEffect(address, showingCache) {
         while (showingCache) {
             delay(15_000)
             val schedule = try {
-                repository.loadSchedule(address)  // без мережі знову поверне збережений графік
+                repository.loadSchedule(address)  // без мережі знову поверне кеш
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                continue  // наступна спроба за 15 секунд
+                continue
             }
             if (!schedule.fromCache) {
                 onScheduleLoaded(schedule)
@@ -189,15 +177,13 @@ fun MainScreen(
             is ScheduleState.Error -> ErrorBlock(current.message, onRetry = { reloadKey++ })
             is ScheduleState.Success -> ScheduleBlock(
                 schedule = current.schedule,
-                // Кнопка «Оновити» в плашці «немає зв'язку»: не чекати автоспроби, а перевірити одразу
                 onRefresh = {
-                    reloadKey++  // перезапускає завантаження графіка
+                    reloadKey++
                     scope.launch { showReports(reportRepository.refresh(address)) }
                 },
             )
         }
 
-        // Що повідомили інші користувачі черги
         ReportsBlock(
             reports = reports,
             updatedAt = reportsTime,
@@ -205,8 +191,6 @@ fun MainScreen(
             onRefresh = { scope.launch { showReports(reportRepository.refresh(address)) } },
         )
 
-        // Кнопки позначок: фактичний стан світла в користувача зараз.
-        // Неактивні під час надсилання та поки діє обмеження «одна позначка на 5 хвилин»
         val canReport = !sending && cooldownLeft == 0L
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -232,8 +216,6 @@ fun MainScreen(
     }
 }
 
-// Кнопка позначки: заливка кольором стану (як на шкалі доби) та іконка блискавки.
-// Неактивна кнопка Material сама стає сірою — так видно, що зараз натиснути не можна
 @Composable
 private fun ReportButton(
     text: String,
@@ -255,14 +237,13 @@ private fun ReportButton(
     }
 }
 
-// Зворотний відлік "4:05" з мілісекунд (округлюємо вгору, щоб не показувати 0:00, поки ще треба чекати)
+// "4:05"; округлюємо вгору, щоб не показувати 0:00, поки ще треба чекати
 private fun formatCountdown(millis: Long): String {
     val totalSeconds = (millis + 999) / 1000
     val seconds = (totalSeconds % 60).toString().padStart(2, '0')
     return "${totalSeconds / 60}:$seconds"
 }
 
-// Картка позначок черги за останню годину
 @Composable
 private fun ReportsBlock(reports: ReportsState?, updatedAt: String?, cooldownLeft: Long, onRefresh: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -279,7 +260,6 @@ private fun ReportsBlock(reports: ReportsState?, updatedAt: String?, cooldownLef
                 else -> Text("Є світло: ${counts.withLight} · Немає світла: ${counts.withoutLight}")
             }
 
-            // Коли цифри оновлено і скільки «живе» позначка — щоб було зрозуміло, чому число змінюється
             if (counts != null && updatedAt != null) {
                 Text(
                     "Оновлено о $updatedAt. Кожна позначка враховується протягом години",
@@ -288,8 +268,7 @@ private fun ReportsBlock(reports: ReportsState?, updatedAt: String?, cooldownLef
                 )
             }
 
-            // Щойно надіслали позначку: дякуємо й показуємо, коли можна наступну.
-            // Рядок у картці над кнопками — його видно одразу, без прокручування
+            // Тут, а не під кнопками — видно одразу, без прокручування
             if (cooldownLeft > 0) {
                 Text(
                     "Дякуємо за позначку! Наступну можна надіслати через ${formatCountdown(cooldownLeft)}",
@@ -298,7 +277,6 @@ private fun ReportsBlock(reports: ReportsState?, updatedAt: String?, cooldownLef
                 )
             }
 
-            // Позначки, що ще не дійшли до сервера (немає інтернету чи сервер вимкнено)
             if (reports != null && reports.pending > 0) {
                 Text(
                     "Не надіслано: ${reports.pending}. Надішлемо, щойно з'явиться зв'язок",
@@ -314,7 +292,6 @@ private fun ReportsBlock(reports: ReportsState?, updatedAt: String?, cooldownLef
     }
 }
 
-// Індикатор завантаження
 @Composable
 private fun LoadingBlock() {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -324,7 +301,6 @@ private fun LoadingBlock() {
     }
 }
 
-// Повідомлення про помилку та кнопка повтору
 @Composable
 private fun ErrorBlock(message: String, onRetry: () -> Unit) {
     Card(
@@ -345,10 +321,8 @@ private fun ErrorBlock(message: String, onRetry: () -> Unit) {
     }
 }
 
-// Отриманий графік: стан «зараз» і картки двох днів
 @Composable
 private fun ScheduleBlock(schedule: QueueSchedule, onRefresh: () -> Unit) {
-    // Поточний київський час; оновлюється кожні 30 секунд, поки графік на екрані
     var now by remember { mutableStateOf(kyivNow()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -357,8 +331,7 @@ private fun ScheduleBlock(schedule: QueueSchedule, onRefresh: () -> Unit) {
         }
     }
 
-    // «Зараз» показуємо, лише якщо «сьогодні» в графіку — справді сьогоднішня дата
-    // (у збереженому графіку «сьогодні» може виявитися вчорашнім днем)
+    // У збереженому графіку «сьогодні» може виявитися вчорашнім днем — тоді «Зараз» не показуємо
     val minute = now.minuteOfDay()
     val isActualToday = schedule.today.date == now.dateText()
     val currentSlot = if (isActualToday) {
@@ -367,13 +340,12 @@ private fun ScheduleBlock(schedule: QueueSchedule, onRefresh: () -> Unit) {
         null
     }
 
-    // Мережа недоступна — попереджаємо, що графік збережений раніше і може бути застарілим
     if (schedule.fromCache) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         ) {
-            // Час, коли графік востаннє завантажено з мережі (вимога F-02); для старого кешу він невідомий
+            // Вимога F-02; для старого кешу час невідомий
             val updated = schedule.updatedAtMillis?.let { "від ${kyivDateTimeText(it)}" } ?: "збережений раніше"
             Column(modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)) {
                 Text(
@@ -390,7 +362,6 @@ private fun ScheduleBlock(schedule: QueueSchedule, onRefresh: () -> Unit) {
     if (currentSlot != null) {
         StatusCard(currentSlot, minute)
     }
-    // Риска «зараз» — лише на шкалі справді сьогоднішнього дня
     DayCard(
         title = dayTitle(schedule.today.date, now, default = "Сьогодні"),
         day = schedule.today,
@@ -399,8 +370,7 @@ private fun ScheduleBlock(schedule: QueueSchedule, onRefresh: () -> Unit) {
     DayCard(title = dayTitle(schedule.tomorrow.date, now, default = "Завтра"), day = schedule.tomorrow)
 }
 
-// Підпис картки дня за її датою. У збереженому графіку «сьогодні» може бути вже минулим днем —
-// тоді пишемо просто дату, а не «Сьогодні». Порожня дата — графік на день ще не опубліковано
+// За датою, а не позицією: у кеші «сьогодні» може бути минулим днем. Порожня дата — ще не опубліковано
 private fun dayTitle(date: String, now: LocalDateTime, default: String): String {
     val today = now.date
     return when (date) {
@@ -411,11 +381,9 @@ private fun dayTitle(date: String, now: LocalDateTime, default: String): String 
     }
 }
 
-// Велика картка «Зараз»: колір і текст залежать від поточного відрізка
 @Composable
 private fun StatusCard(slot: OutageSlot, minute: Int) {
     val color = slotColor(slot.type)
-    // Та сама блискавка, що й на кнопках позначок: є світло — звичайна, інакше — перекреслена
     val icon = if (slot.type == SlotType.ON) Res.drawable.ic_power_on else Res.drawable.ic_power_off
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -425,7 +393,6 @@ private fun StatusCard(slot: OutageSlot, minute: Int) {
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Кругла піктограма стану кольору відрізка
             Box(
                 modifier = Modifier
                     .size(48.dp)
@@ -443,14 +410,12 @@ private fun StatusCard(slot: OutageSlot, minute: Int) {
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                // Головне, заради чого відкривають застосунок: скільки ще чекати
                 Text(timeLeftText(slot.end - minute), color = color)
             }
         }
     }
 }
 
-// Картка дня: шкала доби та список відрізків; якщо графіка немає — повідомлення
 @Composable
 private fun DayCard(title: String, day: DaySchedule, nowMinute: Int? = null) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -480,5 +445,4 @@ private fun DayCard(title: String, day: DaySchedule, nowMinute: Int? = null) {
     }
 }
 
-// Як часто оновлювати лічильники позначок, поки відкрито головний екран: раз на хвилину
 private const val REPORTS_REFRESH_MILLIS = 60_000L
