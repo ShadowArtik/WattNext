@@ -90,6 +90,17 @@ fun MainScreen(
     var reports by remember(address) { mutableStateOf<ReportsState?>(null) }
     var sending by remember { mutableStateOf(false) }  // поки true — кнопки неактивні, щоб не натиснути двічі
 
+    // Коли лічильники востаннє вдалося отримати з сервера ("14:32"); null — ще жодного разу
+    var reportsTime by remember(address) { mutableStateOf<String?>(null) }
+
+    // Показати свіжий стан позначок. Час оновлення запам'ятовуємо лише тоді, коли сервер відповів
+    fun showReports(newReports: ReportsState) {
+        reports = newReports
+        if (newReports.counts != null) {
+            reportsTime = formatMinutes(kyivNow().minuteOfDay())
+        }
+    }
+
     // Область корутин екрана: потрібна, щоб запустити надсилання з обробника натискання (onClick не є suspend)
     val scope = rememberCoroutineScope()
 
@@ -109,15 +120,20 @@ fun MainScreen(
     fun sendReport(hasLight: Boolean) {
         scope.launch {
             sending = true
-            reports = reportRepository.report(address, hasLight)
+            showReports(reportRepository.report(address, hasLight))
             cooldownLeft = reportRepository.cooldownLeftMillis()
             sending = false
         }
     }
 
-    // При відкритті екрана (і зміні адреси): дослати чергу й отримати лічильники
+    // При відкритті екрана (і зміні адреси): дослати чергу й отримати лічильники,
+    // а далі повторювати щохвилини, поки екран відкритий. Сервер рахує позначки лише за останню годину,
+    // тож старі самі зникають із лічильника, а нові від інших людей з'являються без натискань
     LaunchedEffect(address) {
-        reports = reportRepository.refresh(address)
+        while (true) {
+            showReports(reportRepository.refresh(address))
+            delay(REPORTS_REFRESH_MILLIS)
+        }
     }
 
     // Лічильник для кнопки «Спробувати ще раз»: його зміна перезапускає завантаження
@@ -154,7 +170,7 @@ fun MainScreen(
             if (!schedule.fromCache) {
                 onScheduleLoaded(schedule)
                 state = ScheduleState.Success(schedule)  // showingCache стане false — цикл завершиться
-                reports = reportRepository.refresh(address)
+                showReports(reportRepository.refresh(address))
             }
         }
     }
@@ -176,7 +192,7 @@ fun MainScreen(
                 // Кнопка «Оновити» в плашці «немає зв'язку»: не чекати автоспроби, а перевірити одразу
                 onRefresh = {
                     reloadKey++  // перезапускає завантаження графіка
-                    scope.launch { reports = reportRepository.refresh(address) }
+                    scope.launch { showReports(reportRepository.refresh(address)) }
                 },
             )
         }
@@ -184,8 +200,9 @@ fun MainScreen(
         // Що повідомили інші користувачі черги
         ReportsBlock(
             reports = reports,
+            updatedAt = reportsTime,
             cooldownLeft = cooldownLeft,
-            onRefresh = { scope.launch { reports = reportRepository.refresh(address) } },
+            onRefresh = { scope.launch { showReports(reportRepository.refresh(address)) } },
         )
 
         // Кнопки позначок: фактичний стан світла в користувача зараз.
@@ -247,7 +264,7 @@ private fun formatCountdown(millis: Long): String {
 
 // Картка позначок черги за останню годину
 @Composable
-private fun ReportsBlock(reports: ReportsState?, cooldownLeft: Long, onRefresh: () -> Unit) {
+private fun ReportsBlock(reports: ReportsState?, updatedAt: String?, cooldownLeft: Long, onRefresh: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -260,6 +277,15 @@ private fun ReportsBlock(reports: ReportsState?, cooldownLeft: Long, onRefresh: 
                 reports == null -> Text("Завантаження…")
                 counts == null -> Text("Немає зв'язку з сервером позначок")
                 else -> Text("Є світло: ${counts.withLight} · Немає світла: ${counts.withoutLight}")
+            }
+
+            // Коли цифри оновлено і скільки «живе» позначка — щоб було зрозуміло, чому число змінюється
+            if (counts != null && updatedAt != null) {
+                Text(
+                    "Оновлено о $updatedAt. Кожна позначка враховується протягом години",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             // Щойно надіслали позначку: дякуємо й показуємо, коли можна наступну.
@@ -453,3 +479,6 @@ private fun DayCard(title: String, day: DaySchedule, nowMinute: Int? = null) {
         }
     }
 }
+
+// Як часто оновлювати лічильники позначок, поки відкрито головний екран: раз на хвилину
+private const val REPORTS_REFRESH_MILLIS = 60_000L
